@@ -11,7 +11,7 @@ population small enough that every individual counts.
 ## Install
 
 ```bash
-pip install lorg
+pip install git+https://github.com/felixwalker345/lorg
 ```
 
 From a clone, for development:
