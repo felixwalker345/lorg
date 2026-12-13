@@ -52,4 +52,4 @@ python run_calculator.py samples.vcf --method IBD -o results/
 
 ## Status
 
-Planned
+Implemented

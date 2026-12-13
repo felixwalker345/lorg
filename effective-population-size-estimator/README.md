@@ -51,4 +51,4 @@ python run_estimator.py variants.vcf --method ld_based --generation-time 25 -o r
 
 ## Status
 
-Planned
+Implemented

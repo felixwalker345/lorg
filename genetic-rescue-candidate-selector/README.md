@@ -35,4 +35,4 @@ python run_selector.py --demo -o results/
 
 ## Status
 
-Planned
+Implemented

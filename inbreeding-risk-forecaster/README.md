@@ -38,4 +38,4 @@ python run_forecaster.py variants.vcf --n-generations 100 --generation-time 2.0 
 
 ## Status
 
-Planned
+Implemented

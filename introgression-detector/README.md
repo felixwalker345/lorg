@@ -51,4 +51,4 @@ python run_detector.py variants.vcf --pop-map populations.tsv --test f4_ratio -o
 
 ## Status
 
-Planned
+Implemented

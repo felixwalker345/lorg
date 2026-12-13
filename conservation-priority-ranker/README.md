@@ -35,4 +35,4 @@ python run_ranker.py --demo -o results/
 
 ## Status
 
-Planned
+Implemented
