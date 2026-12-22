@@ -17,6 +17,7 @@ class RelationshipClass(Enum):
     SECOND_DEGREE = "second_degree"
     THIRD_DEGREE = "third_degree"
     UNRELATED = "unrelated"
+    UNKNOWN = "unknown"  # kinship could not be estimated
 
 
 @dataclass

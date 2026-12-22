@@ -17,8 +17,7 @@ def build_parser() -> argparse.ArgumentParser:
         prog="run_estimator.py",
         description=(
             "Effective Population Size Estimator — estimates Ne from SNP data using "
-            "Watterson's estimator, Tajima's estimator, LD-based Ne, or a simplified "
-            "PSMC-style temporal profile."
+            "Watterson's estimator, Tajima's estimator, or LD-based Ne."
         ),
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
@@ -36,6 +35,9 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Assumed generation time in years.")
     parser.add_argument("--mutation-rate", type=float, default=1.25e-8, metavar="FLOAT",
                         help="Per-base per-generation mutation rate.")
+    parser.add_argument("--callable-length", type=int, default=None, metavar="BP",
+                        help="Bases surveyed (variant and invariant). Defaults to the "
+                             "variant span, which is rarely right.")
     parser.add_argument("--no-plot", action="store_true",
                         help="Skip figure generation.")
     parser.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -53,6 +55,8 @@ def validate_args(args: argparse.Namespace) -> None:
         _fatal("--generation-time must be positive.")
     if args.mutation_rate <= 0:
         _fatal("--mutation-rate must be positive.")
+    if args.callable_length is not None and args.callable_length <= 0:
+        _fatal("--callable-length must be positive.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -71,6 +75,7 @@ def main(argv: list[str] | None = None) -> int:
             generation_time=args.generation_time,
             mutation_rate=args.mutation_rate,
             no_plot=args.no_plot,
+            callable_length=args.callable_length,
         )
     except NotImplementedError:
         print("ERROR: This tool is not yet implemented.", file=sys.stderr)
@@ -86,7 +91,11 @@ def main(argv: list[str] | None = None) -> int:
 def _print_summary(result: dict) -> None:
     estimates = result.get("estimates", [])
     print(f"\nEffective Population Size Estimator v{result['pipeline_version']}")
-    print(f"Ne estimates produced: {len(estimates)}")
+    for e in estimates:
+        if e["ne"] is None:
+            print(f"  {e['method']:10s}: no estimate ({e['note']})")
+        else:
+            print(f"  {e['method']:10s}: {e['ne']} (95% {e['ne_lower_ci']} to {e['ne_upper_ci']})")
     out = result.get("output_files", {})
     print("Output files:")
     for k, v in out.items():

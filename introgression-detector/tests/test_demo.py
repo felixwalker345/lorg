@@ -22,7 +22,7 @@ def test_genome_wide_d_significant_and_positive(tmp_path):
     g = _run(tmp_path)["genome_wide"]
     assert g["d_statistic"] > 0
     assert g["significant"] is True
-    assert g["z_score"] > 2.0
+    assert g["z_score"] >= 3.0
     assert g["n_abba"] > g["n_baba"]
 
 

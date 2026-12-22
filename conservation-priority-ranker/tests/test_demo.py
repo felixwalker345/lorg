@@ -15,7 +15,7 @@ def _run(tmp_path):
         cwd=TOOL_DIR, capture_output=True, text=True,
     )
     assert r.returncode == 0, r.stderr
-    return json.loads((out / "conservation_priority.json").read_text())["ranked_populations"]
+    return json.loads((out / "conservation_priorities.json").read_text())["ranked_populations"]
 
 
 def test_ranking_order(tmp_path):
@@ -30,7 +30,7 @@ def test_scores_descending(tmp_path):
     ranked = _run(tmp_path)
     scores = [r["composite_score"] for r in ranked]
     assert scores == sorted(scores, reverse=True)
-    assert ranked[0]["tier"] == "critical"
+    assert ranked[0]["tier"] == "high"   # scores 0.74; critical is above 0.75
     assert ranked[-1]["tier"] == "low"
 
 

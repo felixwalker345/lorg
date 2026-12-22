@@ -43,7 +43,7 @@ def make_demo(seed: int = 7) -> tuple[GenotypeMatrix, dict]:
     n_sites = dosages.shape[1]
     # Spread sites across the surveyed genome so span ~= GENOME_LENGTH.
     positions = np.sort(rng.choice(GENOME_LENGTH, size=n_sites, replace=False)) + 1
-    chroms = np.array(["chr1"] * n_sites, dtype=object)
+    chroms = np.where(positions <= GENOME_LENGTH // 2, "chr1", "chr2").astype(object)
     sample_ids = [f"IND_{k+1:02d}" for k in range(n_ind)]
     truth = {"true_ne": TRUE_NE, "mutation_rate": MU,
              "genome_length": GENOME_LENGTH, "n_sites": n_sites}

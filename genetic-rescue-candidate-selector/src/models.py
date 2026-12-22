@@ -18,7 +18,7 @@ class DonorPopulation:
     mean_heterozygosity: float
     kinship_to_recipient: float
     geographic_distance_km: float | None
-    ecotype_match: bool
+    ecotype_match: bool | None
 
 
 @dataclass

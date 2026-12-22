@@ -83,6 +83,7 @@ def _print_summary(result: dict) -> None:
     if fc:
         print(f"Risk level: {fc.get('risk_level', 'N/A')}")
         print(f"Current F: {fc.get('current_f', 'N/A'):.3f}")
+        print(f"Ne: {fc['effective_population_size']} (source: {fc['ne_source']})")
     out = result.get("output_files", {})
     print("Output files:")
     for k, v in out.items():

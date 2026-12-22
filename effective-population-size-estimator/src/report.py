@@ -24,7 +24,7 @@ def write_outputs(output_dir: Path, estimates: list[dict], sfs: dict | None,
 
     if sfs is not None:
         sfs_tsv = output_dir / "sfs.tsv"
-        pd.DataFrame({"derived_allele_count": range(1, len(sfs["counts"]) + 1),
+        pd.DataFrame({"minor_allele_count": range(1, len(sfs["counts"]) + 1),
                       "n_sites": sfs["counts"]}).to_csv(sfs_tsv, sep="\t", index=False)
         out["sfs"] = str(sfs_tsv)
 
@@ -45,7 +45,7 @@ def _plot_sfs(output_dir: Path, sfs: dict) -> str | None:
     counts = sfs["counts"]
     fig, ax = plt.subplots(figsize=(6, 3.5))
     ax.bar(np.arange(1, len(counts) + 1), counts, color="#3b6ea5")
-    ax.set_xlabel("derived-allele count")
+    ax.set_xlabel("minor-allele count")
     ax.set_ylabel("segregating sites")
     ax.set_title("Folded site-frequency spectrum")
     fig.tight_layout()

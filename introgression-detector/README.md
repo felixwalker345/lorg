@@ -23,9 +23,9 @@ Without this correction, D-stat results on low-quality aDNA are not publishable.
 
 **Inputs:** Multi-population VCF of bi-allelic SNPs; TSV mapping sample IDs to population labels (columns: sample, population).
 
-**Core method:** For each SNP, ABBA (ancestral in P1, derived in P2 and P3) and BABA (derived in P1 and P3, ancestral in P2) patterns are counted. D = (nABBA − nBABA) / (nABBA + nBABA); significant positive D indicates P3→P2 gene flow. Block jackknife (default 100 blocks) provides standard errors and Z-scores. The f4-ratio estimates the introgressed fraction. Sliding-window D values localise introgressed segments. Dfoil is supported for five-taxon topologies.
+**Core method:** For each SNP, ABBA (ancestral in P1, derived in P2 and P3) and BABA (derived in P1 and P3, ancestral in P2) patterns are counted. D = (nABBA − nBABA) / (nABBA + nBABA); significant positive D indicates P3→P2 gene flow. Block jackknife (100 blocks) provides standard errors and Z-scores; |Z| ≥ 3 is called significant. `--test f4_ratio` adds the introgressed fraction as f_G (Green et al. 2010; Martin et al. 2015), splitting P3 in two. Introgressed segments are runs of windows whose D differs from both zero and the genome-wide D, at a 5% familywise error rate.
 
-**Outputs:** TSV of window-level D statistics (`introgression_windows.tsv`); genome-wide summary (`introgression_summary.tsv`); optional Manhattan plot.
+**Outputs:** TSV of window-level D statistics (`introgression_windows.tsv`); genome-wide summary (`introgression_summary.tsv`); segments (`introgressed_segments.tsv`); optional window plot.
 
 **How it ships:** `python run_detector.py variants.vcf --pop-map populations.tsv`; `main.py` delegates to `src.pipeline.main()` which loads `run_detector.py` via `importlib`.
 
@@ -51,4 +51,12 @@ python run_detector.py variants.vcf --pop-map populations.tsv --test f4_ratio -o
 
 ## Status
 
-Implemented
+The standard D-statistic is implemented. **The damage-aware null, the novel layer
+described above, is not.** On damaged ancient samples, C→T deamination can inflate
+D: exclude transitions or mask damage first.
+
+Also not implemented: calls to Dsuite, RND_min and Dfoil.
+
+With no gene flow, 80 simulated datasets gave no significant D and 2 with a
+segment. Those simulations have independent sites; the segment test assumes LD is
+short relative to 20 informative SNPs.

@@ -1,15 +1,15 @@
 """Effective Population Size Estimator — pipeline orchestrator.
 
-Baseline: NeEstimator and PSMC. Novel angle kept here: the temporal/aDNA Ne
-reading and a trajectory framed as input to the rescue-viability and
-inbreeding-risk tools. Methods:
+Baseline: NeEstimator and PSMC. Methods:
 
   * ``watterson`` — Ne from theta_W = S / a1, via theta = 4 Ne mu L. Default.
   * ``tajima``    — Ne from theta_pi (mean pairwise differences).
   * ``ld_based``  — Ne from drift LD, Waples (2006) sample-size correction.
   * ``psmc``      — a full PSMC HMM is out of scope here; reported as a stub.
 
-Confidence intervals for the theta methods come from a site bootstrap.
+Intervals: Poisson S for Watterson, a site bootstrap for Tajima, a jackknife over
+individuals for LD. The first two ignore linkage between sites, so they are too
+narrow on real, linked data.
 """
 
 from __future__ import annotations
@@ -40,6 +40,7 @@ def run_pipeline(
     generation_time: float = 30.0,
     mutation_rate: float = DEFAULT_MUTATION_RATE,
     no_plot: bool = False,
+    callable_length: int | None = None,
 ) -> dict:
     output_dir = Path(output_dir)
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -59,10 +60,11 @@ def run_pipeline(
         gm = parse_vcf(str(vcf_path))
         if gm.n_sites == 0:
             raise ValueError("no usable variants in VCF")
-        span = int(gm.positions.max() - gm.positions.min() + 1)
-        genome_length = max(span, gm.n_sites)
-        logger.warning("Surveyed length approximated from variant span (%d bp); "
-                       "theta-based Ne needs the true callable length.", genome_length)
+        genome_length = callable_length or max(_variant_span(gm), gm.n_sites)
+        if callable_length is None:
+            logger.warning("Surveyed length approximated from variant span (%d bp); "
+                           "theta-based Ne is wrong unless that is the callable "
+                           "length. Set --callable-length.", genome_length)
         truth = None
 
     mat = pg.as_float_matrix(gm.dosages)
@@ -70,7 +72,7 @@ def run_pipeline(
     estimates = [
         _watterson_ne(mat, genome_length, mutation_rate, generation_time),
         _tajima_ne(mat, genome_length, mutation_rate, generation_time),
-        _ld_ne(mat, generation_time),
+        _ld_ne(mat, gm.chroms, generation_time),
         _psmc_stub(generation_time),
     ]
     for e in estimates:
@@ -89,6 +91,12 @@ def run_pipeline(
         "output_files": output_files,
         "pipeline_version": __version__,
     }
+
+
+def _variant_span(gm) -> int:
+    """Variant span summed over chromosomes."""
+    return sum(int(np.ptp(gm.positions[gm.chroms == c])) + 1
+               for c in dict.fromkeys(gm.chroms.tolist()))
 
 
 def _theta_to_ne(theta_persite: float, mu: float) -> float:
@@ -121,18 +129,17 @@ def _tajima_ne(mat, L, mu, gen_time) -> dict:
     return _mk("tajima", ne, lo, hi, theta_persite, gen_time)
 
 
-def _ld_ne(mat, gen_time) -> dict:
+def _ld_ne(mat, chroms, gen_time) -> dict:
     try:
-        res = pg.ne_from_ld(mat)
-        ne = res["ne"]
-        if not math.isfinite(ne):
-            return _mk("ld_based", None, None, None, None, gen_time,
-                       note="unresolved: r^2 at or below the sampling expectation "
-                            "(sites effectively unlinked)")
-        return _mk("ld_based", min(ne, _NE_MAX), None, None, None, gen_time,
-                   note=f"r2_drift={res['r2_drift']:.4g}, pairs={res['n_variant_pairs']}")
+        res = pg.ne_from_ld(mat, chroms)
     except ValueError as exc:
         return _mk("ld_based", None, None, None, None, gen_time, note=str(exc))
+    lower = round(res["ne_lower"], 1) if math.isfinite(res["ne_lower"]) else None
+    if not res["resolved"]:
+        return _mk("ld_based", None, lower, None, None, gen_time,
+                   note="unresolved: the 95% interval includes an infinite Ne")
+    return _mk("ld_based", res["ne"], lower, round(res["ne_upper"], 1), None, gen_time,
+               note=f"r2_drift={res['r2_drift']:.4g}, pairs={res['n_variant_pairs']}")
 
 
 def _psmc_stub(gen_time) -> dict:
@@ -152,7 +159,7 @@ def _folded_sfs(mat) -> dict:
         minor = int(min(np.nansum(row), 2 * called - np.nansum(row)))
         if 1 <= minor <= len(counts):
             counts[minor - 1] += 1
-    return {"counts": counts, "n_chrom": n_chrom}
+    return {"counts": counts[:max(n_chrom // 2, 1)], "n_chrom": n_chrom, "folded": True}
 
 
 def _bootstrap_theta_ne(mat, L, mu, which: str, reps: int = 200,

@@ -19,19 +19,19 @@ def write_outputs(output_dir: Path, ranked: list[dict], no_plot: bool) -> dict[s
             "population_id": m["population_id"],
             "composite_score": r["composite_score"],
             "tier": r["tier"],
-            "urgency_years": r["urgency_years"],
             "effective_population_size": m["effective_population_size"],
+            "ne_source": m["ne_source"],
             "inbreeding_coefficient": m["inbreeding_coefficient"],
             "adaptive_diversity_score": m["adaptive_diversity_score"],
             "unique_allele_fraction": m["unique_allele_fraction"],
             "threat_status": m["threat_status"],
             "recommended_actions": "; ".join(r["recommended_actions"]),
         })
-    tsv = output_dir / "conservation_priority.tsv"
+    tsv = output_dir / "conservation_priorities.tsv"
     pd.DataFrame(rows).to_csv(tsv, sep="\t", index=False)
     out["ranking"] = str(tsv)
 
-    summary = output_dir / "conservation_priority.json"
+    summary = output_dir / "conservation_priorities.json"
     summary.write_text(json.dumps({"ranked_populations": ranked}, indent=2))
     out["summary"] = str(summary)
 
@@ -63,7 +63,7 @@ def _plot(output_dir: Path, ranked: list[dict]) -> str | None:
     ax.set_xlim(0, 1)
     ax.set_title("Conservation priority ranking")
     fig.tight_layout()
-    path = output_dir / "conservation_priority.png"
+    path = output_dir / "conservation_priorities.png"
     fig.savefig(path, dpi=120)
     plt.close(fig)
     return str(path)

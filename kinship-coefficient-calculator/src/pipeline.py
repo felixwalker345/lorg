@@ -1,10 +1,10 @@
 """Kinship Coefficient Calculator — pipeline orchestrator.
 
-Baseline: KING / READ / lcMLkin estimate kinship from genotype data. The novel
-layer here is an aDNA-aware kinship workflow — robust to low coverage and
-missing calls — and a single relationship-class verdict per pair. KING-robust
+Baseline: KING / READ / lcMLkin estimate kinship from genotype data. The tool
+estimates kinship from diploid calls, skipping missing ones, and gives a
+relationship class per pair. It does not handle pseudo-haploid calls. KING-robust
 is the default because it needs no allele-frequency estimates (which are
-unreliable from a handful of ancient genomes).
+unreliable from a handful of genomes).
 
 Three estimators are offered:
   * ``KING``  — KING-robust kinship (Manichaikul et al. 2010). Default.
@@ -71,10 +71,16 @@ def run_pipeline(
         raise ValueError(f"unknown method: {method}")
 
     pair_dicts = [_pair_to_dict(p, method) for p in pairs]
-    related = [p for p in pair_dicts if p["kinship_coefficient"] >= min_kinship]
+    n_unknown = sum(p["kinship_coefficient"] is None for p in pair_dicts)
+    if n_unknown:
+        logger.warning("%d of %d pairs could not be estimated (no heterozygous or no "
+                       "shared calls); pseudo-haploid data needs READ or lcMLkin.",
+                       n_unknown, len(pair_dicts))
+    related = [p for p in pair_dicts if p["kinship_coefficient"] is not None
+               and p["kinship_coefficient"] >= min_kinship]
     related.sort(key=lambda p: p["kinship_coefficient"], reverse=True)
 
-    output_files = write_outputs(output_dir, pair_dicts, kin, names,
+    output_files = write_outputs(output_dir, related, len(pair_dicts), n_unknown, kin, names,
                                  method, min_kinship, no_plot)
 
     return {
@@ -120,9 +126,7 @@ def _grm(mat, names):
         kin[i, i] = 0.5
         for j in range(i + 1, n):
             both = ~np.isnan(z[:, i]) & ~np.isnan(z[:, j])
-            if both.sum() == 0:
-                continue
-            grm = float(np.mean(z[both, i] * z[both, j]))
+            grm = float(np.mean(z[both, i] * z[both, j])) if both.any() else float("nan")
             kin[i, j] = kin[j, i] = grm / 2.0
             pairs.append({
                 "sample_a": names[i], "sample_b": names[j],
@@ -162,6 +166,11 @@ def _ibd(mat, names):
             ibs0 = (((a == 0) & (b == 2)) | ((a == 2) & (b == 0)))
             ibs2 = (a == b)
             ibs1 = ~ibs0 & ~ibs2
+            if not both.any():
+                pairs.append({"sample_a": names[i], "sample_b": names[j],
+                              "kinship_coefficient": float("nan"),
+                              "ibd0": None, "ibd1": None, "ibd2": None})
+                continue
             sum00 = float(np.sum(e00[both]))
             sum01 = float(np.sum(e01[both]))
             sum11 = float(np.sum(e11[both]))
@@ -186,7 +195,7 @@ def _pair_to_dict(p: dict, method: str) -> dict:
     return {
         "sample_a": p["sample_a"],
         "sample_b": p["sample_b"],
-        "kinship_coefficient": round(float(phi), 5),
+        "kinship_coefficient": None if np.isnan(phi) else round(float(phi), 5),
         "ibd0": None if p["ibd0"] is None else round(p["ibd0"], 4),
         "ibd1": None if p["ibd1"] is None else round(p["ibd1"], 4),
         "ibd2": None if p["ibd2"] is None else round(p["ibd2"], 4),

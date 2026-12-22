@@ -39,9 +39,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--outgroup", default="outgroup", metavar="POP",
                         help="Outgroup population.")
     parser.add_argument("--test",
-                        choices=["D_statistic", "f4_ratio", "RND_min", "Dfoil"],
+                        choices=["D_statistic", "f4_ratio"],
                         default="D_statistic",
-                        help="Statistical test.")
+                        help="f4_ratio also reports the f_G admixture fraction.")
     parser.add_argument("--window-kb", type=int, default=50, metavar="INT",
                         help="Sliding window size in kilobases.")
     parser.add_argument("--no-plot", action="store_true",
@@ -57,7 +57,9 @@ def validate_args(args: argparse.Namespace) -> None:
         _fatal("Provide a VCF file or use --demo.")
     if not args.demo and args.vcf and not Path(args.vcf).exists():
         _fatal(f"VCF not found: {args.vcf}")
-    if not args.demo and args.pop_map and not Path(args.pop_map).exists():
+    if not args.demo and args.pop_map is None:
+        _fatal("Provide --pop-map or use --demo.")
+    if not args.demo and not Path(args.pop_map).exists():
         _fatal(f"Population map not found: {args.pop_map}")
 
 
@@ -98,7 +100,10 @@ def _print_summary(result: dict) -> None:
     gw = result.get("genome_wide_result")
     print(f"\nIntrogression Detector v{result['pipeline_version']}")
     if gw:
-        print(f"Genome-wide D: {gw.get('d_statistic', 'N/A')}")
+        print(f"Genome-wide D: {gw.get('d_statistic', 'N/A')} (Z = {gw['z_score']}, "
+              f"{'significant' if gw['significant'] else 'not significant'} at |Z| >= 3)")
+        if gw["f4_ratio"] is not None:
+            print(f"Admixture fraction f_G: {gw['f4_ratio']}")
     print(f"Introgressed segments detected: {len(segments)}")
     out = result.get("output_files", {})
     print("Output files:")

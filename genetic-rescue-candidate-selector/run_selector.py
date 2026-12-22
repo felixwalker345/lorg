@@ -27,13 +27,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--donors", nargs="*", metavar="VCF", default=None,
                         help="VCFs of candidate donor populations.")
     parser.add_argument("--pop-map", metavar="TSV", default=None,
-                        help="TSV mapping samples to populations.")
+                        help="Population metadata TSV: population (donor file name "
+                             "without .vcf), ecotype_match, geographic_distance_km; or "
+                             "ecotype, latitude, longitude including the recipient.")
     parser.add_argument("--demo", action="store_true",
                         help="Run on synthetic data without real input.")
     parser.add_argument("-o", "--output-dir", metavar="DIR", default="./results",
                         help="Output directory.")
     parser.add_argument("--recipient-pop", default="recipient", metavar="LABEL",
                         help="Population label for the recipient.")
+    parser.add_argument("--fst-scale", type=float, default=0.45, metavar="FLOAT",
+                        help="Fst at which divergence alone saturates outbreeding risk. "
+                             "A judgement call that affects the ranking.")
     parser.add_argument("--no-plot", action="store_true",
                         help="Skip figure generation.")
     parser.add_argument("--log-level", choices=["DEBUG", "INFO", "WARNING", "ERROR"],
@@ -45,9 +50,15 @@ def build_parser() -> argparse.ArgumentParser:
 def validate_args(args: argparse.Namespace) -> None:
     if not args.demo and args.recipient is None:
         _fatal("Provide --recipient or use --demo.")
-    for p in ([args.recipient] if args.recipient else []) + (args.donors or []):
+    for p in ([args.recipient] if args.recipient else []) + (args.donors or []) \
+            + ([args.pop_map] if args.pop_map else []):
         if p and not Path(p).exists():
             _fatal(f"File not found: {p}")
+
+
+def _check_scale(args: argparse.Namespace) -> None:
+    if args.fst_scale <= 0:
+        _fatal("--fst-scale must be positive.")
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -56,6 +67,7 @@ def main(argv: list[str] | None = None) -> int:
     logging.basicConfig(level=getattr(logging, args.log_level),
                         format="%(levelname)s: %(message)s", stream=sys.stderr)
     validate_args(args)
+    _check_scale(args)
     from src.pipeline import run_pipeline
     try:
         result = run_pipeline(
@@ -66,6 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             demo=args.demo,
             recipient_pop=args.recipient_pop,
             no_plot=args.no_plot,
+            fst_scale=args.fst_scale,
         )
     except NotImplementedError:
         print("ERROR: This tool is not yet implemented.", file=sys.stderr)

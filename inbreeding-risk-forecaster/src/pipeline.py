@@ -1,15 +1,13 @@
 """Inbreeding Risk Forecaster — pipeline orchestrator.
 
 Where most tools measure current inbreeding, this one *projects it forward*.
-It measures F_ROH now, infers the recent per-generation inbreeding increment
-(and so an effective population size) from the length and burden of runs of
-homozygosity, and rolls the standard recurrence
+It measures F_ROH now, takes Ne from linkage disequilibrium between chromosomes
+(or, when that is unresolved, from a rougher reading of the length and burden of
+runs of homozygosity), and rolls the standard recurrence
 
     F_t = 1 - (1 - dF)^t * (1 - F_0),   dF = 1 / (2 Ne)
 
 forward to flag how soon the population crosses a critical inbreeding level.
-This is the novel decision layer: a trajectory and a time-to-critical, not a
-single coefficient.
 """
 
 from __future__ import annotations
@@ -24,7 +22,7 @@ from src import __version__
 from src import pipeline_popgen as pg
 from src.config import (CRITICAL_F_THRESHOLD, HIGH_F_THRESHOLD,
                         CRITICAL_NE_THRESHOLD, HIGH_RISK_NE_THRESHOLD,
-                        EFFECTIVE_NE_MULTIPLIER)
+                        MODERATE_F_THRESHOLD, MODERATE_NE_THRESHOLD)
 from src.models import InbreedingRiskLevel
 from src.report import write_outputs
 
@@ -85,10 +83,18 @@ def run_pipeline(
         "proportion_genome_in_roh": round(current_f, 4),
     }
 
-    forecast, trajectory = _forecast(current_f, mean_roh_mb,
-                                     n_generations_forecast)
+    individuals = []
+    for s in gm.sample_ids:
+        mine = [r.length for r in runs if r.sample == s]
+        individuals.append({"sample": s, "n_roh": len(mine), "total_roh_bp": sum(mine),
+                            "longest_roh_bp": max(mine, default=0),
+                            "froh": round(froh.get(s, 0.0), 5)})
 
-    output_files = write_outputs(output_dir, stats, forecast, trajectory, no_plot)
+    ne, ne_source = _estimate_ne(mat, gm.chroms, current_f, mean_roh_mb)
+    forecast, trajectory = _forecast(current_f, ne, ne_source,
+                                     n_generations_forecast, generation_time)
+
+    output_files = write_outputs(output_dir, stats, individuals, forecast, trajectory, no_plot)
     return {
         "stats": stats,
         "forecast": forecast,
@@ -112,17 +118,29 @@ def _detect_roh(gm, min_length: int):
     return runs
 
 
-def _forecast(current_f: float, mean_roh_mb: float,
-              n_generations: int) -> tuple[dict, list[dict]]:
-    # Depth (generations) the ROH reflect: ~ 100 / length_in_cM, 1 Mb ~ 1 cM.
-    g_depth = max(1.0, 100.0 / mean_roh_mb) if mean_roh_mb > 0 else 100.0
-    if current_f > 0:
-        df_hist = 1.0 - (1.0 - min(current_f, 0.999)) ** (1.0 / g_depth)
-    else:
-        df_hist = 0.0
-    ne_raw = (1.0 / (2.0 * df_hist)) if df_hist > 0 else float("inf")
-    ne_eff = ne_raw * EFFECTIVE_NE_MULTIPLIER if np.isfinite(ne_raw) else float("inf")
-    df_future = (1.0 / (2.0 * ne_eff)) if np.isfinite(ne_eff) and ne_eff > 0 else 0.0
+def _estimate_ne(mat, chroms, current_f: float,
+                 mean_roh_mb: float) -> tuple[float | None, str]:
+    """LD-based Ne if it is resolved, else a heuristic from the ROH."""
+    try:
+        res = pg.ne_from_ld(mat, chroms)
+        if res["resolved"]:
+            return float(res["ne"]), "ld"
+    except ValueError as exc:
+        logger.info("LD-based Ne unavailable: %s", exc)
+    if current_f <= 0 or mean_roh_mb <= 0:
+        return None, "none"
+    # ROH of mean length L cM trace back ~100 / (2L) generations; 1 Mb ~ 1 cM.
+    depth = max(1.0, 50.0 / mean_roh_mb)
+    d_f = 1.0 - (1.0 - min(current_f, 0.999)) ** (1.0 / depth)
+    logger.warning("LD-based Ne unresolved; using a rough ROH-length heuristic "
+                   "that assumes 1 cM per Mb.")
+    return 1.0 / (2.0 * d_f), "roh_heuristic"
+
+
+def _forecast(current_f: float, ne: float | None, ne_source: str,
+              n_generations: int, generation_time: float) -> tuple[dict, list[dict]]:
+    ne_eff = float("inf") if ne is None else ne
+    df_future = min(1.0, 1.0 / (2.0 * ne_eff))
 
     def f_at(t: int) -> float:
         return 1.0 - (1.0 - df_future) ** t * (1.0 - current_f)
@@ -143,25 +161,31 @@ def _forecast(current_f: float, mean_roh_mb: float,
 
     ne_report = None if not np.isfinite(ne_eff) else round(ne_eff, 1)
     level = _risk_level(current_f, ne_eff)
+    if ne is None:
+        logger.warning("No Ne estimate: risk rests on current F alone and the "
+                       "projection is flat.")
     forecast = {
         "population_id": "population",
         "current_f": round(current_f, 4),
         "projected_f_10gen": round(f_at(10), 4),
         "projected_f_50gen": round(f_at(50), 4),
         "effective_population_size": ne_report,
+        "ne_source": ne_source,
         "risk_level": level.value,
         "generations_to_critical": gens_to_critical,
+        "years_to_critical": None if gens_to_critical is None
+        else round(gens_to_critical * generation_time, 1),
         "recommendation": _recommend(level, gens_to_critical),
     }
     return forecast, trajectory
 
 
 def _risk_level(current_f: float, ne_eff: float) -> InbreedingRiskLevel:
-    if current_f >= CRITICAL_F_THRESHOLD or ne_eff < CRITICAL_NE_THRESHOLD:
+    if current_f > CRITICAL_F_THRESHOLD or ne_eff < CRITICAL_NE_THRESHOLD:
         return InbreedingRiskLevel.CRITICAL
-    if current_f >= HIGH_F_THRESHOLD or ne_eff < HIGH_RISK_NE_THRESHOLD:
+    if current_f > HIGH_F_THRESHOLD or ne_eff < HIGH_RISK_NE_THRESHOLD:
         return InbreedingRiskLevel.HIGH
-    if current_f >= 0.05 or ne_eff < 250:
+    if current_f > MODERATE_F_THRESHOLD or ne_eff < MODERATE_NE_THRESHOLD:
         return InbreedingRiskLevel.MODERATE
     return InbreedingRiskLevel.LOW
 

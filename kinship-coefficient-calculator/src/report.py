@@ -8,26 +8,30 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+PAIR_COLUMNS = ["sample_a", "sample_b", "kinship_coefficient", "ibd0", "ibd1",
+                "ibd2", "relationship_class", "method"]
 
-def write_outputs(output_dir: Path, pairs: list[dict], matrix: np.ndarray,
+
+def write_outputs(output_dir: Path, related: list[dict], n_pairs: int,
+                  n_unestimated: int, matrix: np.ndarray,
                   names: list[str], method: str, min_kinship: float,
                   no_plot: bool) -> dict[str, str]:
     output_dir.mkdir(parents=True, exist_ok=True)
     out: dict[str, str] = {}
 
     pair_tsv = output_dir / "kinship_pairs.tsv"
-    pd.DataFrame(pairs).to_csv(pair_tsv, sep="\t", index=False)
+    pd.DataFrame(related, columns=PAIR_COLUMNS).to_csv(pair_tsv, sep="\t", index=False)
     out["kinship_pairs"] = str(pair_tsv)
 
     mat_tsv = output_dir / "kinship_matrix.tsv"
     pd.DataFrame(matrix, index=names, columns=names).to_csv(mat_tsv, sep="\t")
     out["kinship_matrix"] = str(mat_tsv)
 
-    related = [p for p in pairs if p["kinship_coefficient"] >= min_kinship]
     summary = {
         "method": method,
         "n_samples": len(names),
-        "n_pairs": len(pairs),
+        "n_pairs": n_pairs,
+        "n_pairs_not_estimated": n_unestimated,
         "min_kinship_reported": min_kinship,
         "related_pairs": related,
     }
@@ -36,13 +40,14 @@ def write_outputs(output_dir: Path, pairs: list[dict], matrix: np.ndarray,
     out["summary"] = str(summary_json)
 
     if not no_plot:
-        plot_path = _plot(output_dir, matrix, names)
+        plot_path = _plot(output_dir, matrix, names, method)
         if plot_path:
             out["plot"] = plot_path
     return out
 
 
-def _plot(output_dir: Path, matrix: np.ndarray, names: list[str]) -> str | None:
+def _plot(output_dir: Path, matrix: np.ndarray, names: list[str],
+          method: str) -> str | None:
     try:
         import matplotlib
         matplotlib.use("Agg")
@@ -61,7 +66,7 @@ def _plot(output_dir: Path, matrix: np.ndarray, names: list[str]) -> str | None:
             if not np.isnan(v):
                 ax.text(j, i, f"{v:.2f}", ha="center", va="center",
                         color="white" if v < 0.3 else "black", fontsize=6)
-    ax.set_title("KING-robust kinship")
+    ax.set_title(f"Kinship ({method})")
     fig.colorbar(im, ax=ax, shrink=0.8, label="kinship")
     fig.tight_layout()
     path = output_dir / "kinship_heatmap.png"

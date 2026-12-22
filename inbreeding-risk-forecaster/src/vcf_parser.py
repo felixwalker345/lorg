@@ -10,11 +10,14 @@ currency every population-genetics tool in this toolkit consumes.
 from __future__ import annotations
 
 import gzip
+import logging
 from dataclasses import dataclass
 
 import numpy as np
 
 MISSING = -1
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass
@@ -38,6 +41,8 @@ class GenotypeMatrix:
     chroms: np.ndarray
     positions: np.ndarray
     dosages: np.ndarray
+    refs: np.ndarray | None = None
+    alts: np.ndarray | None = None
 
     @property
     def n_samples(self) -> int:
@@ -61,39 +66,60 @@ class GenotypeMatrix:
         """Fraction of samples with a non-missing call at each site."""
         return (self.dosages >= 0).mean(axis=0)
 
-    def subset_samples(self, ids: list[str]) -> "GenotypeMatrix":
-        idx = [self.sample_ids.index(s) for s in ids]
+    def site_keys(self) -> list[tuple]:
+        """(chrom, pos, ref, alt) per site; alleles are None if not recorded."""
+        n = self.n_sites
+        refs = self.refs if self.refs is not None else [None] * n
+        alts = self.alts if self.alts is not None else [None] * n
+        return list(zip(self.chroms.tolist(), self.positions.tolist(), refs, alts))
+
+    def take_sites(self, idx) -> "GenotypeMatrix":
         return GenotypeMatrix(
-            sample_ids=list(ids),
-            chroms=self.chroms,
-            positions=self.positions,
-            dosages=self.dosages[idx, :],
-        )
+            self.sample_ids, self.chroms[idx], self.positions[idx], self.dosages[:, idx],
+            None if self.refs is None else self.refs[idx],
+            None if self.alts is None else self.alts[idx])
+
+
+def align_sites(matrices: list[GenotypeMatrix]) -> list[GenotypeMatrix]:
+    """Restrict matrices to the sites (chrom, pos, ref, alt) present in all of them.
+
+    A site absent from one file may be uncalled or may be fixed for the
+    reference; a VCF does not say which, so it is dropped, not guessed.
+    """
+    indexes = []
+    for m in matrices:
+        index: dict[tuple, int] = {}
+        for i, key in enumerate(m.site_keys()):
+            index.setdefault(key, i)
+        indexes.append(index)
+    shared = [k for k in indexes[0] if all(k in ix for ix in indexes[1:])]
+    if not shared:
+        raise ValueError("the VCFs share no sites (chrom, pos, ref, alt); "
+                         "call all populations jointly")
+    largest = max(m.n_sites for m in matrices)
+    if len(shared) < largest:
+        logger.warning("Using %d sites shared by every VCF (largest file has %d). "
+                       "Private alleles are lost if files list only their own variants.",
+                       len(shared), largest)
+    return [m.take_sites(np.array([ix[k] for k in shared], dtype=int))
+            for m, ix in zip(matrices, indexes)]
 
 
 def _dosage(gt: str) -> int:
-    """Alt-allele count from a GT field. Any non-ref, non-missing allele counts."""
-    field = gt.replace("|", "/").split(":")[0]
-    alleles = field.split("/")
-    out = 0
-    seen = False
-    for a in alleles:
-        if a in (".", ""):
-            continue
-        seen = True
-        try:
-            if int(a) > 0:
-                out += 1
-        except ValueError:
-            return MISSING
-    return out if seen else MISSING
+    """Alt-allele count of a diploid call; haploid and partial calls are missing.
+
+    Counting a haploid ``1`` as dosage 1 would turn it into a heterozygote.
+    """
+    alleles = gt.replace("|", "/").split("/")
+    if len(alleles) != 2 or not all(a.isdigit() for a in alleles):
+        return MISSING
+    return sum(int(a) > 0 for a in alleles)
 
 
 def parse_vcf(
     path: str,
     min_gq: int = 0,
     min_dp: int = 0,
-    biallelic_only: bool = True,
 ) -> GenotypeMatrix:
     """Parse a (optionally gzipped) VCF into a :class:`GenotypeMatrix`.
 
@@ -103,15 +129,16 @@ def parse_vcf(
         VCF path, plain or ``.gz``.
     min_gq, min_dp:
         Per-genotype GQ / DP floors. A genotype below either is set to missing.
-    biallelic_only:
-        Skip sites with more than one ALT allele (the default; every estimator
-        here assumes bi-allelic SNPs).
+    Only bi-allelic SNPs are kept: indels and multi-allelic sites are skipped.
     """
     opener = gzip.open if str(path).endswith(".gz") else open
     samples: list[str] = []
     chroms: list[str] = []
     positions: list[int] = []
     rows: list[list[int]] = []
+    refs: list[str] = []
+    alts: list[str] = []
+    n_haploid = 0
 
     with opener(path, "rt") as fh:
         for line in fh:
@@ -125,8 +152,8 @@ def parse_vcf(
             cols = line.rstrip("\n").split("\t")
             if len(cols) < 9 + len(samples):
                 continue
-            alt = cols[4]
-            if biallelic_only and ("," in alt):
+            ref, alt = cols[3].upper(), cols[4].upper()
+            if ref not in "ACGT" or alt not in "ACGT" or len(ref) != 1 or len(alt) != 1:
                 continue
             fmt = cols[8].split(":")
             gt_i = fmt.index("GT") if "GT" in fmt else 0
@@ -137,6 +164,7 @@ def parse_vcf(
             for s in cols[9:9 + len(samples)]:
                 parts = s.split(":")
                 dose = _dosage(parts[gt_i]) if gt_i < len(parts) else MISSING
+                n_haploid += gt_i < len(parts) and parts[gt_i].isdigit()
                 if dose != MISSING and min_gq and gq_i is not None and gq_i < len(parts):
                     try:
                         if int(parts[gq_i]) < min_gq:
@@ -153,7 +181,11 @@ def parse_vcf(
             chroms.append(cols[0])
             positions.append(int(cols[1]))
             rows.append(site)
+            refs.append(ref)
+            alts.append(alt)
 
+    if n_haploid:
+        logger.warning("%d haploid genotype calls treated as missing.", n_haploid)
     if not samples or not rows:
         return GenotypeMatrix(samples, np.array([], dtype=object),
                               np.array([], dtype=int),
@@ -165,6 +197,8 @@ def parse_vcf(
         chroms=np.array(chroms, dtype=object),
         positions=np.array(positions, dtype=int),
         dosages=dosages,
+        refs=np.array(refs, dtype=object),
+        alts=np.array(alts, dtype=object),
     )
 
 
@@ -176,7 +210,9 @@ def write_vcf(path: str, matrix: GenotypeMatrix) -> None:
     lines.append("\t".join(header))
     gt_map = {0: "0/0", 1: "0/1", 2: "1/1", MISSING: "./."}
     for j in range(matrix.n_sites):
-        row = [str(matrix.chroms[j]), str(int(matrix.positions[j])), ".", "A", "G", ".", "PASS", ".", "GT"]
+        row = [str(matrix.chroms[j]), str(int(matrix.positions[j])), ".",
+               "A" if matrix.refs is None else matrix.refs[j],
+               "G" if matrix.alts is None else matrix.alts[j], ".", "PASS", ".", "GT"]
         row += [gt_map[int(matrix.dosages[i, j])] for i in range(matrix.n_samples)]
         lines.append("\t".join(row))
     with open(path, "w") as fh:

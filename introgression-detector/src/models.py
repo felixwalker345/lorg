@@ -42,7 +42,7 @@ class IntrogressionSegment:
     donor_population: str
     length_kb: float
     mean_d: float
-    confidence: float
+    p_adjusted: float
 
 
 @dataclass

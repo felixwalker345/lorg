@@ -8,7 +8,8 @@ from pathlib import Path
 import pandas as pd
 
 
-def write_outputs(output_dir: Path, stats: dict, forecast: dict,
+def write_outputs(output_dir: Path, stats: dict, individuals: list[dict],
+                  forecast: dict,
                   trajectory: list[dict], no_plot: bool) -> dict[str, str]:
     output_dir.mkdir(parents=True, exist_ok=True)
     out: dict[str, str] = {}
@@ -17,6 +18,10 @@ def write_outputs(output_dir: Path, stats: dict, forecast: dict,
     summary_json.write_text(json.dumps(
         {"stats": stats, "forecast": forecast, "trajectory": trajectory}, indent=2))
     out["forecast"] = str(summary_json)
+
+    ind_tsv = output_dir / "inbreeding_stats.tsv"
+    pd.DataFrame(individuals).to_csv(ind_tsv, sep="\t", index=False)
+    out["individuals"] = str(ind_tsv)
 
     traj_tsv = output_dir / "f_trajectory.tsv"
     pd.DataFrame(trajectory).to_csv(traj_tsv, sep="\t", index=False)

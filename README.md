@@ -18,9 +18,10 @@ modern data and a single reference individual.
 
 ## What's here
 
-16 implemented tools. Each is a self-contained directory with its own `src/`,
+16 tools. Each is a self-contained directory with its own `src/`,
 `requirements.txt`, and a `--demo` mode that runs on synthetic data with no
-external input:
+external input. Some do not yet do everything their README plans; the six
+population-genetics tools list what is missing under "Status":
 
 ```bash
 cd kinship-coefficient-calculator
@@ -56,7 +57,8 @@ and decision output*, even where the internal math is standard.
 
 Each wraps or re-implements a standard method and contributes **one novel
 layer**: a damage-aware null, a single-proxy-individual mode, ancient-tip
-handling, or an interpretation/threshold layer. The baseline each differs from
+handling, or an interpretation/threshold layer. For the introgression, Ne and
+kinship tools that layer is planned, not built. The baseline each differs from
 is stated in that tool's `README.md → Approach`.
 
 | Tool | Baseline | Novel layer |
@@ -64,9 +66,9 @@ is stated in that tool's `README.md → Approach`.
 | [`ancient-dna-damage-classifier`](ancient-dna-damage-classifier/) | mapDamage2 / PMDtools | Bayesian per-read damage classifier and de-extinction authentication output. |
 | [`roh-interpreter`](roh-interpreter/) | PLINK / bcftools ROH | Interpretation layer on ROH calls; aDNA-aware (low-coverage, pseudo-haploid). |
 | [`positive-selection-signal-detector`](positive-selection-signal-detector/) | selscan / iHS | Reframed as "traits the proxy must recapitulate," with a damage-aware null. |
-| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | *Ancient* introgression: block-jackknife D with a degraded-data null, and the introgressed windows. |
-| [`effective-population-size-estimator`](effective-population-size-estimator/) | NeEstimator / PSMC | The temporal/aDNA Ne angle; theta-based and LD-based estimates feeding the rescue and inbreeding tools. |
-| [`kinship-coefficient-calculator`](kinship-coefficient-calculator/) | KING / READ / lcMLkin | aDNA kinship from low-coverage, missing-call data (KING-robust, GRM, moment IBD). |
+| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | Block-jackknife D, admixture fraction and introgressed segments. The damage-aware null is **not built**. |
+| [`effective-population-size-estimator`](effective-population-size-estimator/) | NeEstimator / PSMC | Theta-based and LD-based Ne from contemporary samples. The temporal/aDNA layer is **not built**. |
+| [`kinship-coefficient-calculator`](kinship-coefficient-calculator/) | KING / READ / lcMLkin | KING-robust, GRM and moment-IBD kinship from diploid calls. Pseudo-haploid support is **not built**. |
 | [`synteny-block-visualiser`](synteny-block-visualiser/) | MCScanX / JCVI | Consolidated proxy-vs-target synteny tool. |
 
 ---
@@ -75,17 +77,18 @@ is stated in that tool's `README.md → Approach`.
 
 | Item | Role |
 |------|------|
-| [`proxy-edit-designer/`](proxy-edit-designer/) | Consolidated CRISPR replacement for 20 deleted tools. `src/salvaged/` holds production kernels (CFD scorer, off-target finder, base-editor analyser, HDR builder). |
+| [`proxy-edit-designer/`](proxy-edit-designer/) | Consolidated CRISPR replacement for 20 deleted tools. `src/salvaged/` holds kernels from the deleted tools (CFD scorer, off-target finder, base-editor analyser, edit applicator). The multiplex planner and ancient-target scorer are stubs. |
 | [`deextinct_core/`](deextinct_core/) | Shared data model (`ProxyGenome`, `TargetReconstruction`, `DamageProfile`) with JSON round-trips for provenance. |
-| [`validation/`](validation/) | Simulation-based test harness. The msprime/SLiM accuracy benchmarks are future work and are marked as such. |
+| [`validation/`](validation/) | Placeholder for a simulation-based harness: the damage simulator, fixtures and benchmarks are all stubs. |
 
 ---
 
 ## Tests
 
-Every tool built in the latest round has an end-to-end demo test that asserts a
-scientific invariant (duplicate kinship ≈ 0.5, a planted Ne or D recovered, an
-inbred population flagged, the right conservation/rescue ranking):
+The six population-genetics tools have tests that recover planted values from
+simulated data and run on VCF input, including mismatched files. All of the data
+is simulated; none of the tools has been checked on a published dataset. The
+other ten have no tests here:
 
 ```bash
 # from a tool directory
@@ -102,8 +105,8 @@ See [PORTFOLIO_TRIAGE.md](PORTFOLIO_TRIAGE.md) for the full account. In brief:
   clinical/human-variant, generic assembly/annotation, generic comparative
   genomics, synthetic biology, and a 20-tool CRISPR near-duplicate cluster).
 - **Round 2:** of the 31-tool target spec, the 6 easiest were implemented and
-  the 12 remaining stubs — those needing BAM/pysam ingest, phylogenetics, or an
-  MCMC clock to be done faithfully — were cut. They remain in git history
+  the 12 remaining stubs were cut, most of them because they need BAM input,
+  phylogenetics or a molecular clock. They remain in git history
   (branch `triage-refactor`) for a later round.
 
 ## Directory count
@@ -113,4 +116,4 @@ See [PORTFOLIO_TRIAGE.md](PORTFOLIO_TRIAGE.md) for the full account. In brief:
 | Core (novel) tools | 9 |
 | aDNA/proxy-aware tools | 7 |
 | Shared infrastructure | 3 |
-| **Total implemented tools** | **16** |
+| **Total tools** | **16** |

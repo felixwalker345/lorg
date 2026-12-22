@@ -1,10 +1,10 @@
 # Effective Population Size Estimator
 
-Estimates effective population size (Ne) from SNP data using Watterson's estimator, Tajima's estimator, LD-based Ne, or a PSMC-style temporal profile.
+Estimates effective population size (Ne) from SNP data using Watterson's estimator, Tajima's estimator, or LD-based Ne.
 
 ## Overview
 
-Given a VCF of SNPs, this tool computes the site frequency spectrum (SFS), derives nucleotide diversity statistics (θW, θπ), and converts them to Ne using a user-supplied mutation rate and generation time. An LD-based method and a simplified PSMC-style temporal Ne trajectory are also supported.
+Given a VCF of SNPs, this tool computes the site frequency spectrum (SFS), derives nucleotide diversity statistics (θW, θπ), and converts them to Ne using a user-supplied mutation rate and generation time. An LD-based method is also supported.
 
 ## Approach
 
@@ -23,9 +23,9 @@ this tool that duplicate NeEstimator on modern diploid data should not be publis
 
 **Inputs:** VCF of bi-allelic SNPs (mono- or multi-sample).
 
-**Core method:** The folded SFS is computed from allele count data. Watterson's θW uses the number of segregating sites; Tajima's θπ uses average pairwise differences. Both are converted to Ne via θ = 4Neμ. The LD-based estimator computes r² between SNP pairs within a sliding window; Ne is estimated from the expected r² under drift. The PSMC-style method uses a hidden Markov model on heterozygosity density to infer a temporal Ne trajectory. All methods return point estimates with bootstrap confidence intervals.
+**Core method:** Watterson's θW uses the number of segregating sites and Tajima's θπ the average pairwise differences; both convert to Ne via θ = 4Neμ, using the surveyed length given by `--callable-length`. The LD estimator uses pairs of loci on different chromosomes only, with the sampling correction of Waples (2006) and a jackknife over individuals; it reports no estimate when the interval includes an infinite Ne. The θ intervals ignore linkage between sites and are too narrow on real data.
 
-**Outputs:** TSV of Ne estimates per method (`ne_estimates.tsv`); optional SFS and temporal trajectory plots.
+**Outputs:** TSV of Ne estimates per method (`ne_estimates.tsv`); the folded SFS (`sfs.tsv`) with an optional plot.
 
 **How it ships:** `python run_estimator.py variants.vcf`; `main.py` delegates to `src.pipeline.main()` which loads `run_estimator.py` via `importlib`.
 
@@ -33,7 +33,7 @@ this tool that duplicate NeEstimator on modern diploid data should not be publis
 
 ```bash
 # Estimate Ne from a real VCF
-python run_estimator.py variants.vcf -o results/
+python run_estimator.py variants.vcf --callable-length 2400000000 -o results/
 
 # Synthetic demo (no real input required)
 python run_estimator.py --demo -o results/
@@ -51,4 +51,11 @@ python run_estimator.py variants.vcf --method ld_based --generation-time 25 -o r
 
 ## Status
 
-Implemented
+Implemented for contemporary diploid samples. Not implemented from the plan above:
+
+- The whole temporal/ancient-DNA layer: time-series sampling, the low-coverage
+  correction and the Ne trajectory.
+- PSMC (`--method psmc` reports that it is unavailable) and calls to NeEstimator.
+
+In simulated populations with Ne of 50, 100 and 200 (50 sampled, 800 unlinked
+loci), the LD method recovered 49, 104 and 220 on average.

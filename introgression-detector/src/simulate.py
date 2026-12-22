@@ -1,8 +1,9 @@
 """Four-population demo with planted P3->P2 gene flow.
 
-Sites in the middle third of the chromosome carry introgressed alleles: P2's
-derived-allele frequency is pulled toward P3's, which creates an excess of ABBA
-over BABA and so a positive Patterson's D, concentrated in that region.
+P3 is diverged from P1 and P2. In the middle third of the first chromosome P2
+takes most of its alleles from P3, which makes an excess of ABBA over BABA and so
+a positive Patterson's D in that region. This is an easy positive control with
+independent sites, not a guide to power on real data.
 """
 
 from __future__ import annotations
@@ -12,11 +13,12 @@ import numpy as np
 from src.vcf_parser import GenotypeMatrix
 
 N_PER_POP = 10
-N_SITES = 5000
+N_SITES = 12_000
 CHROM_LENGTH = 3_000_000
 POPS = ["pop1", "pop2", "pop3", "outgroup"]
-ALPHA_BACKGROUND = 0.25  # genome-wide P3->P2 gene flow
-ALPHA_REGION = 0.85      # stronger flow in the introgressed region
+ALPHA_BACKGROUND = 0.0   # P3->P2 gene flow outside the introgressed region
+ALPHA_REGION = 0.85      # and inside it
+P3_DIVERGENCE = 0.25     # P3 is an outgroup to P1 and P2, which drift by 0.08
 
 
 def _drift(freq, rng, sigma=0.08):
@@ -32,7 +34,7 @@ def make_demo(seed: int = 3):
 
     f_anc = rng.uniform(0.05, 0.5, size=N_SITES)
     p1 = _drift(f_anc, rng)
-    p3 = _drift(f_anc, rng)
+    p3 = _drift(f_anc, rng, sigma=P3_DIVERGENCE)
     p2 = _drift(f_anc, rng)
     alpha = np.where(introgressed, ALPHA_REGION, ALPHA_BACKGROUND)
     take = rng.random(N_SITES) < alpha

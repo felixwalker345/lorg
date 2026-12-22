@@ -1,7 +1,6 @@
 """Conservation Priority Ranker — pipeline orchestrator.
 
-The novel layer is a single composite urgency score that lets a manager rank
-populations against one another for intervention. Each population contributes
+A single composite urgency score that lets a manager rank populations against one another for intervention. Each population contributes
 five standardised components — inbreeding, effective size, adaptive (genome-wide)
 diversity, private-allele irreplaceability, and threat listing — combined with
 the weights in ``config.SCORE_WEIGHTS`` into a 0-1 score and a tier.
@@ -17,8 +16,9 @@ import numpy as np
 
 from src import __version__
 from src import pipeline_popgen as pg
-from src.config import (SCORE_WEIGHTS, CRITICAL_NE_THRESHOLD, HIGH_NE_THRESHOLD,
-                        CRITICAL_INBREEDING_THRESHOLD)
+from src.config import (SCORE_WEIGHTS, CRITICAL_NE_THRESHOLD,
+                        CRITICAL_INBREEDING_THRESHOLD, TIER_CRITICAL, TIER_HIGH,
+                        TIER_MEDIUM)
 from src.models import PriorityTier
 from src.report import write_outputs
 
@@ -26,7 +26,7 @@ logger = logging.getLogger(__name__)
 
 THREAT_SCORE = {"CR": 1.0, "EN": 0.75, "VU": 0.5, "NT": 0.25, "LC": 0.0, None: 0.3}
 NE_UPPER = 500.0          # Ne at/above which the size component is 0
-CENSUS_TO_NE = 0.2        # rule-of-thumb Ne/N when LD-Ne is unresolved
+CENSUS_TO_NE = 0.2        # assumed Ne/N when LD-Ne is unresolved
 
 
 def run_pipeline(
@@ -46,9 +46,15 @@ def run_pipeline(
     else:
         if not vcfs:
             raise ValueError("provide --vcfs (one per population) unless --demo")
-        from src.vcf_parser import parse_vcf
-        pops = {Path(v).stem: parse_vcf(str(v)) for v in vcfs}
+        from src.vcf_parser import align_sites, parse_vcf
+        names = [Path(v).name.split(".vcf")[0] for v in vcfs]
+        if len(set(names)) < len(names):
+            raise ValueError("VCF file names must differ: they name the populations")
+        pops = dict(zip(names, align_sites([parse_vcf(str(v)) for v in vcfs])))
         metadata = _read_metadata(population_metadata) if population_metadata else {}
+        unmatched = sorted(set(metadata) - set(pops))
+        if unmatched:
+            logger.warning("Metadata rows match no VCF name: %s", ", ".join(unmatched))
 
     # Per-population allele presence (for private-allele counts) on aligned sites.
     alt_present = {name: _alt_present(gm) for name, gm in pops.items()}
@@ -96,11 +102,12 @@ def _population_metrics(name, gm, meta, alt_present) -> dict:
     unique_fraction = float(private.sum() / n_poly) if n_poly else 0.0
 
     census = meta.get("census_size")
-    ne = _estimate_ne(mat, census)
+    ne, ne_source = _estimate_ne(mat, gm.chroms, census)
 
     return {
         "population_id": name,
         "effective_population_size": None if ne is None else round(ne, 1),
+        "ne_source": ne_source,
         "inbreeding_coefficient": round(fis, 4),
         "adaptive_diversity_score": round(exp_het, 4),
         "unique_allele_fraction": round(unique_fraction, 4),
@@ -109,16 +116,16 @@ def _population_metrics(name, gm, meta, alt_present) -> dict:
     }
 
 
-def _estimate_ne(mat, census) -> float | None:
+def _estimate_ne(mat, chroms, census) -> tuple[float | None, str]:
     try:
-        res = pg.ne_from_ld(mat)
-        if np.isfinite(res["ne"]):
-            return float(res["ne"])
-    except ValueError:
-        pass
+        res = pg.ne_from_ld(mat, chroms)
+        if res["resolved"]:
+            return float(res["ne"]), "ld"
+    except ValueError as exc:
+        logger.info("LD-based Ne unavailable: %s", exc)
     if census is not None:
-        return float(census) * CENSUS_TO_NE
-    return None
+        return float(census) * CENSUS_TO_NE, "census_fraction"
+    return None, "none"
 
 
 def _score(m: dict, max_div: float) -> dict:
@@ -139,13 +146,10 @@ def _score(m: dict, max_div: float) -> dict:
                  + SCORE_WEIGHTS["threat_status"] * s_threat)
     composite = round(float(composite), 4)
     tier = _tier(composite)
-    urgency = int(round((1 - composite) * 50)) if tier in (
-        PriorityTier.CRITICAL, PriorityTier.HIGH) else None
     return {
         "population": m,
         "composite_score": composite,
         "tier": tier.value,
-        "urgency_years": urgency,
         "recommended_actions": _actions(s_inb, s_ne, s_div, s_uniq, s_threat),
         "components": {"inbreeding": round(s_inb, 3), "ne_size": round(s_ne, 3),
                        "adaptive_diversity": round(s_div, 3),
@@ -154,11 +158,11 @@ def _score(m: dict, max_div: float) -> dict:
 
 
 def _tier(score: float) -> PriorityTier:
-    if score >= 0.6:
+    if score > TIER_CRITICAL:
         return PriorityTier.CRITICAL
-    if score >= 0.4:
+    if score >= TIER_HIGH:
         return PriorityTier.HIGH
-    if score >= 0.2:
+    if score >= TIER_MEDIUM:
         return PriorityTier.MEDIUM
     return PriorityTier.LOW
 

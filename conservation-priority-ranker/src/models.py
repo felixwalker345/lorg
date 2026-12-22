@@ -28,7 +28,6 @@ class ConservationPriorityScore:
     population: PopulationMetrics
     composite_score: float
     tier: PriorityTier
-    urgency_years: int | None
     recommended_actions: list[str] = field(default_factory=list)
 
 

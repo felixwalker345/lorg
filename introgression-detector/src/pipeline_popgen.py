@@ -252,45 +252,64 @@ def f_roh(runs: list[ROH], genome_length: int) -> dict[str, float]:
     return {sample: total / genome_length for sample, total in totals.items()}
 
 
-def ne_from_ld(genotypes, max_pairs: int = 20_000, random_state: int | None = 0) -> dict:
-    """Effective population size from linkage disequilibrium.
+def _pair_r2(x: np.ndarray, y: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """Row-wise squared correlation and shared-call count, ignoring nan."""
+    ok = ~np.isnan(x) & ~np.isnan(y)
+    n = ok.sum(axis=1)
+    x, y = np.where(ok, x, 0.0), np.where(ok, y, 0.0)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        cov = (x * y).sum(1) / n - x.sum(1) * y.sum(1) / n**2
+        vx = (x * x).sum(1) / n - (x.sum(1) / n) ** 2
+        vy = (y * y).sum(1) / n - (y.sum(1) / n) ** 2
+        r2 = np.where((vx > 1e-12) & (vy > 1e-12), cov**2 / (vx * vy), np.nan)
+    r2[n < 3] = np.nan
+    return r2, n
 
-    Mean r^2 between loci, corrected for the sample-size expectation of
-    Waples (2006); Ne = 1 / (3 r^2_drift) for loci assumed unlinked.
+
+def _r2_drift(x: np.ndarray, y: np.ndarray) -> tuple[float, int]:
+    """Mean r^2 between paired loci less its sampling expectation (Waples 2006)."""
+    r2, n = _pair_r2(x, y)
+    good = ~np.isnan(r2)
+    if not good.any():
+        raise ValueError("no variant pair had enough shared calls to correlate")
+    s = n[good].astype(float)
+    # Waples' expectations are for the unbiased estimator, hence (S / (S - 1))^2.
+    observed = r2[good] * (s / (s - 1)) ** 2
+    expected = np.where(s >= 30, 1 / s + 3.19 / s**2, 0.0018 + 0.907 / s + 4.44 / s**2)
+    return float(np.mean(observed - expected)), int(good.sum())
+
+
+def ne_from_ld(genotypes, chroms, max_pairs: int = 10_000, random_state: int = 0) -> dict:
+    """Effective population size from LD between loci on different chromosomes.
+
+    Ne = 1 / (3 r^2_drift), r^2_drift being mean r^2 less the sampling
+    expectation of Waples (2006). Only pairs on different chromosomes are used:
+    linked pairs inflate r^2 and deflate Ne. The 95 % interval is a jackknife
+    over individuals. ``resolved`` is False when it includes infinite Ne.
     """
     matrix = _as_matrix(genotypes)
-    n_variants, n_samples = matrix.shape
-    if n_variants < 2:
-        raise ValueError("need at least two variants")
-    if n_samples < 2:
-        raise ValueError("need at least two samples")
+    chroms = np.asarray(chroms)
+    if matrix.shape[1] < 3:
+        raise ValueError("need at least three samples")
     freq = allele_frequencies(matrix)
     keep = np.flatnonzero((freq > 0.05) & (freq < 0.95))
-    if keep.size < 2:
-        raise ValueError("fewer than two variants pass the 5 per cent frequency filter")
-    kept = matrix[keep]
-    pairs = [(i, j) for i in range(kept.shape[0]) for j in range(i + 1, kept.shape[0])]
-    if len(pairs) > max_pairs:
-        rng = np.random.default_rng(random_state)
-        chosen = rng.choice(len(pairs), size=max_pairs, replace=False)
-        pairs = [pairs[k] for k in chosen]
-    r2_values = []
-    for i, j in pairs:
-        a, b = kept[i], kept[j]
-        both = ~np.isnan(a) & ~np.isnan(b)
-        if both.sum() < 3:
-            continue
-        x, y = a[both], b[both]
-        if x.std() == 0 or y.std() == 0:
-            continue
-        r = float(np.corrcoef(x, y)[0, 1])
-        r2_values.append(r * r)
-    if not r2_values:
-        raise ValueError("no variant pair had enough shared calls to correlate")
-    r2_mean = float(np.mean(r2_values))
-    s = n_samples
-    expected = (1 / s + 3.19 / s**2) if s >= 30 else (0.0018 + 0.907 / s + 4.44 / s**2)
-    r2_drift = r2_mean - expected
-    ne = 1 / (3 * r2_drift) if r2_drift > 0 else float("inf")
-    return {"ne": ne, "r2_mean": r2_mean, "r2_expected_from_sampling": expected,
-            "r2_drift": r2_drift, "n_variant_pairs": len(r2_values), "n_samples": n_samples}
+    if len(set(chroms[keep].tolist())) < 2:
+        raise ValueError("LD-based Ne needs common variants on at least two chromosomes")
+    rng = np.random.default_rng(random_state)
+    i, j = rng.choice(keep, 4 * max_pairs), rng.choice(keep, 4 * max_pairs)
+    apart = np.flatnonzero(chroms[i] != chroms[j])[:max_pairs]
+    x, y = matrix[i[apart]], matrix[j[apart]]
+    drift, n_pairs = _r2_drift(x, y)
+
+    n = matrix.shape[1]
+    groups = np.array_split(rng.permutation(n), min(n, 25))
+    loo = np.array([_r2_drift(np.delete(x, g, 1), np.delete(y, g, 1))[0] for g in groups])
+    g = len(groups)
+    se = float(np.sqrt((g - 1) / g * np.sum((loo - loo.mean()) ** 2)))
+
+    def to_ne(value: float) -> float:
+        return 1 / (3 * value) if value > 0 else float("inf")
+
+    return {"ne": to_ne(drift), "ne_lower": to_ne(drift + 1.96 * se),
+            "ne_upper": to_ne(drift - 1.96 * se), "resolved": drift - 1.96 * se > 0,
+            "r2_drift": drift, "n_variant_pairs": n_pairs, "n_samples": n}
