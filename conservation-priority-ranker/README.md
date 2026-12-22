@@ -44,3 +44,8 @@ drifted populations produce outliers too, which would score them as adaptively r
 - Call all populations jointly. Only sites present in every VCF are used, so files
   that list only their own variants lose their private alleles.
 - The Ne/census ratio of 0.2 and the weights are assumptions, not fitted values.
+
+The Hudson Fst used here gives 0.139 (Yoruba and European), 0.110 (European and Chinese)
+and 0.002 (European and British) on 1000 Genomes chromosome 22, in line with published
+values (`python validation/published_genomes.py CACHE_DIR`).
+The ranking itself has not been checked against real populations.

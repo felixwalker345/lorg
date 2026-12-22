@@ -202,37 +202,46 @@ class ROH:
 
 def runs_of_homozygosity(genotypes, positions, names: list[str] | None = None,
                          window: int = 50, max_heterozygous: int = 1,
-                         max_missing: int = 5, min_length: int = 1_000_000) -> list[ROH]:
-    """Sliding-window runs of homozygosity, in the style of PLINK --homozyg."""
+                         max_missing: int = 5, min_length: int = 1_000_000,
+                         max_gap: int = 1_000_000, bridge: int = 500_000,
+                         min_piece: int = 500_000) -> list[ROH]:
+    """Sliding-window runs of homozygosity, in the style of PLINK --homozyg.
+
+    A run never crosses more than ``max_gap`` bp without a site, such as a
+    centromere. Pieces of at least ``min_piece`` that lie within ``bridge`` bp of
+    each other are joined, because genotyping errors cut long runs up.
+    """
     matrix = _as_matrix(genotypes)
     pos = np.asarray(positions, dtype=np.int64)
     if pos.size != matrix.shape[0]:
         raise ValueError("one position is needed per variant")
     if window <= 0:
         raise ValueError("window must be positive")
-    if matrix.shape[0] < window:
-        return []
     if names is None:
         names = [f"sample{i + 1}" for i in range(matrix.shape[1])]
+    cuts = np.flatnonzero(np.diff(pos) > max_gap) + 1
+    stretches = [(int(a), int(b)) for a, b in zip([0, *cuts], [*cuts, pos.size])
+                 if b - a >= window]
     runs: list[ROH] = []
     for col, name in enumerate(names):
         calls = matrix[:, col]
-        het = (calls == 1).astype(int)
-        missing = np.isnan(calls).astype(int)
-        het_cum = np.concatenate(([0], np.cumsum(het)))
-        miss_cum = np.concatenate(([0], np.cumsum(missing)))
-        current: list[int] | None = None
-        for start in range(0, matrix.shape[0] - window + 1):
-            end = start + window
-            n_het = het_cum[end] - het_cum[start]
-            n_miss = miss_cum[end] - miss_cum[start]
-            if n_het <= max_heterozygous and n_miss <= max_missing:
-                current = [start, end] if current is None else [current[0], end]
-            elif current is not None:
-                runs.append(_finalise_run(name, current, pos, het_cum))
-                current = None
-        if current is not None:
-            runs.append(_finalise_run(name, current, pos, het_cum))
+        het_cum = np.concatenate(([0], np.cumsum(calls == 1)))
+        miss_cum = np.concatenate(([0], np.cumsum(np.isnan(calls))))
+        for a, b in stretches:
+            n_het = het_cum[a + window:b + 1] - het_cum[a:b + 1 - window]
+            n_miss = miss_cum[a + window:b + 1] - miss_cum[a:b + 1 - window]
+            passing = (n_het <= max_heterozygous) & (n_miss <= max_missing)
+            edges = np.flatnonzero(np.diff(np.concatenate(([0], passing, [0])))) + a
+            joined: list[list[int]] = []
+            for first, stop in zip(edges[::2], edges[1::2]):
+                last = stop + window - 1            # one past the last site of the run
+                if pos[last - 1] - pos[first] < min(min_piece, min_length):
+                    continue
+                if joined and pos[first] - pos[joined[-1][1] - 1] <= bridge:
+                    joined[-1][1] = int(last)
+                else:
+                    joined.append([int(first), int(last)])
+            runs += [_finalise_run(name, span, pos, het_cum) for span in joined]
     return [r for r in runs if r.length >= min_length]
 
 

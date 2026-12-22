@@ -57,3 +57,8 @@ Implemented for diploid calls. Not implemented from the plan above:
 - READ / lcMLkin for pseudo-haploid data. KING needs heterozygous calls, so pairs
   without any are reported as not estimated.
 - Confidence intervals on kinship.
+
+Checked on published human genomes (`python validation/published_genomes.py CACHE_DIR`)
+with KING: 0.50 for the same person in two published datasets, 0.23 for two brothers
+(0.25 expected), and no more than 0.00 for 84 other pairs. The GRM and IBD methods have
+been tested on simulated data only.

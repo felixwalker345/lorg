@@ -49,3 +49,7 @@ outcomes.
 - KING kinship between populations is usually negative, so the 0.25 cut-off only
   catches donors that share close relatives with the recipient.
 - Only sites present in every VCF are used; call all populations jointly.
+
+The Hudson Fst used here gives 0.139 (Yoruba and European), 0.110 (European and Chinese)
+and 0.002 (European and British) on 1000 Genomes chromosome 22, in line with published
+values (`python validation/published_genomes.py CACHE_DIR`).

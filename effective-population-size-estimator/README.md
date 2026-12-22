@@ -59,3 +59,13 @@ Implemented for contemporary diploid samples. Not implemented from the plan abov
 
 In simulated populations with Ne of 50, 100 and 200 (50 sampled, 800 unlinked
 loci), the LD method recovered 49, 104 and 220 on average.
+
+Checked on published human genomes (`python validation/published_genomes.py CACHE_DIR`):
+
+- Theta methods, 1000 Genomes chromosome 22: about 22,600 to 25,400 for Yoruba and
+  14,400 to 17,400 for European and Chinese groups, with diversity of 0.0008 to 0.0011
+  per bp. These are long-term averages. They need complete sequence data; a genotyping
+  panel of chosen sites gives meaningless values.
+- LD method: 32 (Surui) and 66 (Pima), against no upper limit for French, Yoruba and
+  Han. Samples were 8 to 42 people and some may be related, which lowers the estimate,
+  so read the small values as "small" and no more.

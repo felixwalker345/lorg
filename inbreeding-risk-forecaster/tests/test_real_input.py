@@ -58,3 +58,35 @@ def test_no_ne_gives_flat_projection(tmp_path):
     f = json.loads((tmp_path / "o" / "inbreeding_forecast.json").read_text())["forecast"]
     assert f["effective_population_size"] is None and f["projected_f_50gen"] == f["current_f"]
     assert "No Ne estimate" in r.stderr
+
+
+def _froh(tmp_path, dosages, sites):
+    _run(tmp_path / "o", "run_forecaster.py", _vcf(tmp_path / "x.vcf", dosages, sites))
+    return [float(r["froh"]) for r in _tsv(tmp_path / "o" / "inbreeding_stats.tsv")]
+
+
+def _spaced(n, gap_after=None, gap=0, chrom="chr1"):
+    return [(chrom, 20_000 * (j + 1) + (gap if gap_after and j >= gap_after else 0), "A", "G")
+            for j in range(n)]
+
+
+def test_run_does_not_cross_a_gap_without_sites(tmp_path):
+    """A centromere is not a run of homozygosity (found on published genomes)."""
+    d = np.random.default_rng(1).binomial(2, 0.5, (3, 1000))
+    d[:, 490:510] = 0                              # 0.4 Mb homozygous around a 20 Mb gap
+    assert max(_froh(tmp_path, d, _spaced(1000, 500, 20_000_000))) == 0
+
+
+def test_genotyping_errors_do_not_cut_a_run_short(tmp_path):
+    d = np.random.default_rng(2).binomial(2, 0.5, (3, 1000))
+    d[0, 200:700] = 0                              # 10 Mb of 20 Mb
+    d[0, [300, 304, 450, 455, 600, 603]] = 1       # pairs of errors close together
+    froh = _froh(tmp_path, d, _spaced(1000))
+    assert abs(froh[0] - 0.5) < 0.05 and max(froh[1:]) == 0
+
+
+def test_sex_chromosomes_are_ignored(tmp_path):
+    rng = np.random.default_rng(3)
+    d = np.hstack([rng.binomial(2, 0.5, (3, 500)), 2 * rng.integers(0, 2, (3, 500))])
+    sites = _spaced(500) + _spaced(500, chrom="chrX")
+    assert max(_froh(tmp_path, d, sites)) == 0

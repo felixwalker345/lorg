@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import logging
 import sys
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -21,7 +22,8 @@ import numpy as np
 from src import __version__
 from src import pipeline_popgen as pg
 from src.config import (CRITICAL_F_THRESHOLD, HIGH_F_THRESHOLD,
-                        CRITICAL_NE_THRESHOLD, HIGH_RISK_NE_THRESHOLD,
+                        CRITICAL_NE_THRESHOLD, HIGH_RISK_NE_THRESHOLD, MAX_GAP_KB,
+                        MIN_ROH_LENGTH_KB,
                         MODERATE_F_THRESHOLD, MODERATE_NE_THRESHOLD)
 from src.models import InbreedingRiskLevel
 from src.report import write_outputs
@@ -33,7 +35,7 @@ def run_pipeline(
     vcf_path: Path | None,
     output_dir: Path,
     demo: bool = False,
-    min_roh_kb: int = 500,
+    min_roh_kb: int = MIN_ROH_LENGTH_KB,
     generation_time: float = 5.0,
     n_generations_forecast: int = 50,
     no_plot: bool = False,
@@ -53,6 +55,7 @@ def run_pipeline(
         gm = parse_vcf(str(vcf_path))
         if gm.n_sites == 0:
             raise ValueError("no usable variants in VCF")
+        gm = _autosomes(gm)
         genome_length = _genome_length(gm)
 
     if gm.n_samples < 1:
@@ -114,7 +117,8 @@ def _detect_roh(gm, min_length: int):
         pos = gm.positions[cols]
         runs.extend(pg.runs_of_homozygosity(
             mat, pos, names=gm.sample_ids, window=20,
-            max_heterozygous=1, max_missing=3, min_length=min_length))
+            max_heterozygous=1, max_missing=3, min_length=min_length,
+            max_gap=MAX_GAP_KB * 1000))
     return runs
 
 
@@ -206,12 +210,31 @@ def _recommend(level: InbreedingRiskLevel, gens: int | None) -> str:
     return base
 
 
+def _autosomes(gm):
+    """Drop sex chromosomes and organelles, where one copy looks homozygous."""
+    names = [str(c).lower().removeprefix("chr") for c in gm.chroms]
+    keep = np.array([n not in {"x", "y", "z", "w", "xy", "m", "mt"} for n in names])
+    if keep.all():
+        return gm
+    if not keep.any():
+        raise ValueError("no autosomal variants in VCF")
+    logger.info("Ignoring %d variants on sex chromosomes and organelles.", (~keep).sum())
+    return replace(gm, chroms=gm.chroms[keep], positions=gm.positions[keep],
+                   dosages=gm.dosages[:, keep], refs=gm.refs[keep], alts=gm.alts[keep])
+
+
 def _genome_length(gm) -> int:
-    total = 0
+    """Length that a run could cover: the variant span without its large gaps."""
+    span = usable = 0
     for ch in dict.fromkeys(gm.chroms.tolist()):
-        pos = gm.positions[gm.chroms == ch]
-        total += int(pos.max() - pos.min() + 1)
-    return max(total, gm.n_sites)
+        steps = np.diff(gm.positions[gm.chroms == ch])
+        span += int(steps.sum())
+        usable += int(steps[steps <= MAX_GAP_KB * 1000].sum())
+    if usable < 0.8 * span:
+        logger.warning("%.0f%% of the variant span lies in gaps over %d kb. The sites are too "
+                       "sparse to measure runs of homozygosity well.",
+                       100 * (1 - usable / span), MAX_GAP_KB)
+    return max(usable, gm.n_sites)
 
 
 def main(argv: list[str] | None = None) -> int:

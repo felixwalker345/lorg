@@ -28,7 +28,7 @@ def build_parser() -> argparse.ArgumentParser:
                         help="Run on synthetic data without real input.")
     parser.add_argument("-o", "--output-dir", metavar="DIR", default="./results",
                         help="Output directory.")
-    parser.add_argument("--min-roh-kb", type=int, default=500, metavar="INT",
+    parser.add_argument("--min-roh-kb", type=int, default=1500, metavar="INT",
                         help="Minimum ROH length in kilobases for FROH calculation.")
     parser.add_argument("--generation-time", type=float, default=5.0, metavar="YEARS",
                         help="Generation time in years.")
