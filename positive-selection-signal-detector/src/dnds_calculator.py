@@ -116,6 +116,41 @@ def pairwise_dnds(seq1, seq2):
 
 
 def compute_gene_dnds(sequences):
+    """Average pairwise dN/dS, with the substitution counts the test needs."""
+    species = list(sequences.keys())
+    dN_vals, dS_vals, omega_vals = [], [], []
+    sum_Sd = sum_Nd = sum_S = sum_N = 0.0
+    for i in range(len(species)):
+        for j in range(i + 1, len(species)):
+            dN, dS, omega, S, N, Sd, Nd = pairwise_dnds(sequences[species[i]],
+                                                        sequences[species[j]])
+            dN_vals.append(dN)
+            dS_vals.append(dS)
+            omega_vals.append(omega)
+            sum_Sd += Sd
+            sum_Nd += Nd
+            sum_S += S
+            sum_N += N
+
+    if not omega_vals:
+        return {"mean_dN": 0.0, "mean_dS": 0.0, "omega": 1.0, "n_pairs": 0,
+                "sum_Sd": 0.0, "sum_Nd": 0.0, "n_sites_S": 0.0, "n_sites_N": 0.0,
+                "n_independent": 0.0}
+
+    return {
+        "mean_dN": float(np.mean(dN_vals)),
+        "mean_dS": float(np.mean(dS_vals)),
+        "omega": float(np.mean(omega_vals)),
+        "n_pairs": len(omega_vals),
+        "sum_Sd": sum_Sd,
+        "sum_Nd": sum_Nd,
+        "n_sites_S": sum_S / len(omega_vals),
+        "n_sites_N": sum_N / len(omega_vals),
+        "n_independent": float(max(len(species) - 1, 1)),
+    }
+
+
+def _superseded_compute_gene_dnds(sequences):
     species = list(sequences.keys())
     dN_vals = []
     dS_vals = []

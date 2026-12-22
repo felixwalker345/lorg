@@ -1,3 +1,7 @@
+import logging
+
+logger = logging.getLogger(__name__)
+
 import random
 
 
@@ -21,14 +25,26 @@ def load_fasta(fasta_path):
 
 
 def extract_element_sequence(sequences, element, offset=0):
+    """Slice an element out of a genome, or "" when the genome does not hold it.
+
+    An element running past the end of its contig gives a short or empty slice,
+    which then scores as divergent. Warn rather than report that silently.
+    """
     chrom = element["chrom"]
     seq = sequences.get(chrom, "")
     if not seq:
+        logger.warning("%s is on %s, which this genome does not contain; the element is "
+                       "scored as absent, not as divergent.",
+                       element.get("id", "element"), chrom)
         return ""
     start = max(0, element["start"] + offset)
     end = min(len(seq), element["end"] + offset)
+    wanted = element["end"] - element["start"]
+    if end - start < wanted:
+        logger.warning("%s (%s:%d-%d) runs past the end of %s in this genome: only %d bp "
+                       "of %d could be read.", element.get("id", "element"), chrom,
+                       element["start"], element["end"], chrom, max(end - start, 0), wanted)
     return seq[start:end]
-
 
 def extract_sequences(regions, genome_fasta):
     """Extract sequences for a list of BED regions from a genome FASTA.

@@ -25,11 +25,13 @@ class IntrogressionResult:
     test: IntrogressionTest
     d_statistic: float | None
     f4_ratio: float | None
+    f4_ratio_se: float | None
     z_score: float
     p_value: float
     n_abba: int | None
     n_baba: int | None
     significant: bool
+    damage: dict      # how damage was handled, and D computed each way
     population_config: PopulationConfig
 
 
@@ -42,7 +44,7 @@ class IntrogressionSegment:
     donor_population: str
     length_kb: float
     mean_d: float
-    confidence: float
+    p_adjusted: float
 
 
 @dataclass

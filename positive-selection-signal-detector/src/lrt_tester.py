@@ -1,80 +1,75 @@
+"""Test whether non-synonymous substitutions outnumber synonymous ones.
+
+The README describes PAML's M1a/M2a likelihood ratio test. That needs a codon
+model fitted by maximum likelihood, which this tool does not implement. What it
+does implement is the counting test that goes with Nei-Gojobori distances
+(Nei & Kumar 2000, "codon-based test of selection"): under neutrality a
+difference falls on a non-synonymous site with probability N/(N+S), so the
+observed split of Nd and Sd is compared with that expectation by a binomial test.
+
+Pairwise comparisons share ancestry, so counting every pair as independent would
+make almost any gene significant. Counts are therefore scaled to the
+(n_species - 1) independent comparisons of a star tree, which is conservative
+for a deep tree and the reason the test is labelled approximate.
+"""
+
 import numpy as np
 from scipy import stats
 
 
-def lrt_test(dnds_results):
-    """Apply a likelihood ratio test to a list of per-window dN/dS results.
+def selection_pvalue(nd: float, sd: float, n_sites: float, s_sites: float,
+                     n_independent: float) -> tuple[float, float]:
+    """One-sided p for an excess of non-synonymous differences, and the excess.
 
-    For each window result apply an LRT comparing:
-    - Null model  (M0): dN = dS, omega = 1  — one fewer free parameter
-    - Alternative (M1): omega unconstrained
-
-    The test statistic is 2 * delta_lnL ~ chi-squared(1 df).
-
-    Parameters
-    ----------
-    dnds_results : list of dict
-        Each dict must contain keys 'window_pos' and 'omega'.  Additional keys
-        ('dN', 'dS', 'n_pairs') are used when present to improve the
-        log-likelihood approximation.
-
-    Returns
-    -------
-    list of (window_pos, omega, lrt_stat, p_raw) tuples
+    ``nd``/``sd`` and ``n_independent`` are summed over pairs; they are rescaled
+    so that the test sees only as many differences as a star tree supports.
     """
-    output = []
-    for entry in dnds_results:
-        window_pos = entry.get("window_pos", 0)
-        omega = entry.get("omega", 1.0)
-        n_pairs = entry.get("n_pairs", 1)
-
-        omega_clipped = min(float(omega), 10.0) if not np.isinf(omega) else 10.0
-
-        if omega_clipped <= 1.0:
-            lrt_stat = 0.0
-            p_raw = 1.0
-        else:
-            # Approximate log-likelihood based on observed omega and n_pairs.
-            # lnL0 (null: omega=1):  each pair contributes -0.5 (unit variance at omega=1)
-            # lnL1 (alt):  gain is proportional to log(omega) per pair
-            lnL0 = -n_pairs * 0.5
-            lnL1 = lnL0 + n_pairs * np.log(omega_clipped) * 0.5
-            lrt_stat = float(max(2.0 * (lnL1 - lnL0), 0.0))
-            p_raw = float(stats.chi2.sf(lrt_stat, df=1))
-
-        output.append((window_pos, omega, lrt_stat, p_raw))
-    return output
-
-
-def compute_lrt_pvalue(omega, n_pairs):
-    if n_pairs == 0:
-        return 1.0
-
-    omega_clipped = min(omega, 10.0)
-
-    if omega_clipped <= 1.0:
-        return 1.0
-
-    excess = omega_clipped - 1.0
-    lnL0 = -n_pairs * 0.5
-    lnL1 = lnL0 + n_pairs * np.log(max(omega_clipped, 1.0)) * 0.5
-
-    lrt_stat = 2 * (lnL1 - lnL0)
-    lrt_stat = max(lrt_stat, 0.0)
-
-    pval = stats.chi2.sf(lrt_stat, df=1)
-    return float(pval)
+    total = nd + sd
+    if total <= 0 or n_sites <= 0 or s_sites <= 0:
+        return 1.0, 0.0
+    expected = n_sites / (n_sites + s_sites)
+    scale = min(1.0, n_independent) if n_independent > 0 else 1.0
+    observed = nd * scale
+    trials = total * scale
+    excess = nd / total - expected
+    # A fractional count has no exact binomial tail: interpolate between the
+    # neighbouring integers.
+    low, frac = int(np.floor(observed)), observed - np.floor(observed)
+    p_low = stats.binom.sf(low - 1, max(int(round(trials)), 1), expected)
+    p_high = stats.binom.sf(low, max(int(round(trials)), 1), expected)
+    return float(min(1.0, (1 - frac) * p_low + frac * p_high)), float(excess)
 
 
 def test_all_genes(dnds_results):
     tested = []
     for gene, result in dnds_results.items():
-        omega = result["omega"]
-        n_pairs = result["n_pairs"]
-        pval = compute_lrt_pvalue(omega, n_pairs)
+        pval, excess = selection_pvalue(
+            result.get("sum_Nd", 0.0), result.get("sum_Sd", 0.0),
+            result.get("n_sites_N", 0.0), result.get("n_sites_S", 0.0),
+            result.get("n_independent", 0.0) / max(result.get("n_pairs", 1), 1))
         entry = dict(result)
         entry["gene"] = gene
         entry["lrt_pval"] = pval
-        entry["selection_signal"] = omega > 1.5
+        entry["nonsynonymous_excess"] = round(excess, 4)
+        entry["selection_signal"] = result["omega"] > 1.0
         tested.append(entry)
     return tested
+
+
+def compute_lrt_pvalue(omega, n_pairs):     # kept for callers that have no counts
+    raise NotImplementedError(
+        "omega and a pair count cannot give a p-value; call selection_pvalue with "
+        "the substitution counts instead")
+
+
+def lrt_test(dnds_results):
+    """Per-window version of the same test."""
+    out = []
+    for entry in dnds_results:
+        pval, _ = selection_pvalue(
+            entry.get("sum_Nd", 0.0), entry.get("sum_Sd", 0.0),
+            entry.get("n_sites_N", 0.0), entry.get("n_sites_S", 0.0),
+            entry.get("n_independent", 0.0) / max(entry.get("n_pairs", 1), 1))
+        out.append((entry.get("window_pos", 0), entry.get("omega", 1.0),
+                    float(stats.chi2.isf(max(pval, 1e-300), df=1)), pval))
+    return out

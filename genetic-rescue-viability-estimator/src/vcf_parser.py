@@ -184,18 +184,30 @@ def parse_vcf_legacy(vcf_path):
     results = []
     for name in sample_names:
         gts = genotypes_by_indiv[name]
-        n_sites = len(gts)
-        if n_sites == 0:
-            results.append({"individual": name, "F_initial": 0.5, "H_initial": 0.5})
-            continue
-        het_count = sum(
-            1 for a in gts
-            if len(a) == 2 and a[0] != "." and a[1] != "." and a[0] != a[1]
-        )
-        H = het_count / n_sites
-        F = 1 - H
-        results.append({"individual": name, "F_initial": F, "H_initial": H})
-
+        called = [a for a in gts if len(a) == 2 and a[0] != "." and a[1] != "."]
+        if not called:
+            raise ValueError(
+                f"{name} has no genotype calls, so its inbreeding cannot be measured")
+        het = sum(1 for a in called if a[0] != a[1])
+        h_obs = het / len(called)
+        # Expected heterozygosity at the same sites, from the allele frequencies.
+        exp = []
+        for i, a in enumerate(gts):
+            if len(a) != 2 or a[0] == "." or a[1] == ".":
+                continue
+            alleles = [x for g in genotypes_by_indiv.values() if len(g) > i
+                       for x in g[i] if x != "."]
+            if not alleles:
+                continue
+            p = sum(1 for x in alleles if x != "0") / len(alleles)
+            exp.append(2 * p * (1 - p))
+        h_exp = sum(exp) / len(exp) if exp else 0.0
+        if h_exp <= 0:
+            raise ValueError(
+                "No site in this VCF varies between samples, so inbreeding cannot be "
+                "measured. F needs sites where the population carries two alleles.")
+        f_value = float(min(max(1.0 - h_obs / h_exp, -1.0), 1.0))
+        results.append({"individual": name, "F_initial": f_value, "H_initial": h_obs})
     return results
 
 

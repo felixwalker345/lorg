@@ -172,7 +172,7 @@ def score_element_conservation(element_id, species_seqs, species_list, ref_speci
         per_species_identity[sp] = round(identity, 4)
 
         pwm_result = scan_pwms(seq)
-        motif_found = {m: pwm_result[m]["found"] for m in all_motif_names}
+        motif_found = {m: pwm_result.get(m, {}).get("found", False) for m in all_motif_names}
         per_species_motifs[sp] = motif_found
 
     ref_motifs_found = {m: ref_pwm[m]["found"] for m in all_motif_names}

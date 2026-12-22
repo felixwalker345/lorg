@@ -24,7 +24,7 @@ estimates from tools designed for different data types produces unreliable resul
 
 **Inputs:** Multi-sample VCF of LD-pruned bi-allelic SNPs (recommended ≥ 10 k SNPs after pruning).
 
-**Core method:** The KING-robust kinship estimator computes φ̂ = (IBS2 − 2·IBS0) / (4 · sqrt(Het_A · Het_B)) per pair, which is robust to population structure. IBD-mode estimates the probability of sharing 0, 1, or 2 alleles IBD (π0, π1, π2) from allele-frequency-adjusted IBS sharing. The genomic relatedness matrix (GRM) computes A = (1/L) · Σ (g − 2p)(g − 2p)ᵀ / 2p(1−p). Relationship thresholds follow KING conventions: φ ≥ 0.354 (identical), ≥ 0.177 (1st degree), ≥ 0.0884 (2nd degree), ≥ 0.0442 (3rd degree).
+**Core method:** KING-robust kinship is φ̂ = (N_AaAa − 2·N_IBS0) / (N_Aa(i) + N_Aa(j)), over sites called in both samples (Manichaikul et al. 2010). `IBD` mode gives method-of-moments IBD proportions (π0, π1, π2), and `genomic_relatedness` gives the GRM halved to the kinship scale; both take allele frequencies from the input samples, so they need more than a handful of them. Relationship thresholds follow KING conventions: φ > 0.354 (identical), > 0.177 (1st degree), > 0.0884 (2nd degree), > 0.0442 (3rd degree).
 
 **Outputs:** TSV of pairwise kinship coefficients above the threshold (`kinship_pairs.tsv`); optional heatmap of the kinship matrix.
 
@@ -52,4 +52,13 @@ python run_calculator.py samples.vcf --method IBD -o results/
 
 ## Status
 
-Planned
+Implemented for diploid calls. Not implemented from the plan above:
+
+- READ / lcMLkin for pseudo-haploid data. KING needs heterozygous calls, so pairs
+  without any are reported as not estimated.
+- Confidence intervals on kinship.
+
+Checked on published human genomes (`python validation/published_genomes.py CACHE_DIR`)
+with KING: 0.50 for the same person in two published datasets, 0.23 for two brothers
+(0.25 expected), and no more than 0.00 for 84 other pairs. The GRM and IBD methods have
+been tested on simulated data only.

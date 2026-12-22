@@ -14,6 +14,9 @@ def build_parser():
     )
     parser.add_argument("--bed", help="BED file of target loci")
     parser.add_argument("--fasta", help="Reference FASTA file")
+    parser.add_argument("--insert-size", dest="insert_size", type=int, default=10000,
+                        help="Size of the insert in base pairs (default 10000). "
+                             "This is what the tool scores tolerance for.")
     parser.add_argument("--gff3", help="Optional GFF3 annotation file")
     parser.add_argument("--output-dir", default="output", dest="output_dir",
                         help="Directory for output files")

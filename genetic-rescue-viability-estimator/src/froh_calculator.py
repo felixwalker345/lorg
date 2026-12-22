@@ -141,17 +141,13 @@ def compute_froh(genotype_matrix, min_run_length=10):
 
 
 def froh_from_population_data(population_data, n_snps=500, rng=None):
-    """Derive FROH estimates from population data dicts containing F_initial.
+    """Removed: this added Gaussian noise to F and labelled the result FROH.
 
-    Uses F_initial as approximate FROH (they are related measures of inbreeding).
+    FROH is the share of the genome inside runs of homozygosity, which needs
+    variant positions. ``detect_roh_sliding_window`` and ``calculate_froh`` in
+    this module compute it from a genotype matrix; use those.
     """
-    if rng is None:
-        rng = np.random.default_rng(42)
-
-    for indiv in population_data:
-        F = indiv["F_initial"]
-        noise = rng.normal(0, 0.02)
-        froh = float(np.clip(F + noise, 0.0, 1.0))
-        indiv["FROH"] = round(froh, 4)
-
-    return population_data
+    raise NotImplementedError(
+        "froh_from_population_data reported F plus random noise as FROH. Use "
+        "detect_roh_sliding_window and calculate_froh with variant positions, or "
+        "the inbreeding-risk-forecaster tool.")

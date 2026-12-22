@@ -17,6 +17,7 @@ Returns a list of chain dicts.
 import bisect
 
 _DP_THRESHOLD = 500    # use O(n^2) DP only for groups smaller than this
+MAX_CHAIN_GAP = 5000   # a block never bridges a longer stretch without a match
 
 
 def _chain_dp(pair_seeds, strand, min_chain_score, gap_penalty_divisor):
@@ -65,13 +66,18 @@ def _chain_dp(pair_seeds, strand, min_chain_score, gap_penalty_divisor):
     return chains
 
 
-def _chain_fast(pair_seeds, strand, min_chain_score, window_size=200):
+def _chain_fast(pair_seeds, strand, min_chain_score, window_size=200,
+                max_gap=MAX_CHAIN_GAP):
     """Fast O(n) binning chainer for large seed groups.
 
     Seeds are binned along genome1 position into windows of `window_size` bp.
     Consecutive windows with seeds whose genome2 positions are also monotone
     are merged into chains.  This finds the dominant collinear/inversion signal
     efficiently.
+
+    A chain closes at a gap of more than `max_gap` bp in either genome, so a
+    block never bridges a stretch with no match. Without that, an insertion of
+    unrelated sequence was reported as part of a collinear block.
     """
     if not pair_seeds:
         return []
@@ -91,13 +97,22 @@ def _chain_fast(pair_seeds, strand, min_chain_score, window_size=200):
     current_chain = []
     last_p2 = None
 
+    last_w = None
     for w in sorted_windows:
         window_seeds = sorted(bins[w], key=lambda s: s[0])
         # Median pos2 of this window
         median_p2 = window_seeds[len(window_seeds) // 2][1]
+        gap1 = 0 if last_w is None else (w - last_w) * window_size
+        gap2 = 0 if last_p2 is None else abs(median_p2 - last_p2)
+        last_w = w
 
         if last_p2 is None:
             current_chain.extend(window_seeds)
+            last_p2 = median_p2
+        elif gap1 > max_gap or gap2 > max_gap:
+            if len(current_chain) >= min_chain_score:
+                chains.append(current_chain)
+            current_chain = list(window_seeds)
             last_p2 = median_p2
         else:
             if strand == "+" and median_p2 >= last_p2:

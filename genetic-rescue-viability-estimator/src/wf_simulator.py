@@ -82,8 +82,14 @@ def run_wf_simulation(
                 rescue_applied = True
                 N_eff = N_current + n_rescue
 
-            F = 1 / (2 * N_eff) + (1 - 1 / (2 * N_eff)) * F
-            F = float(np.clip(F, 0.0, 1.0))
+            # Expected inbreeding next generation, then one generation of
+            # sampling: 2*N_eff gametes are drawn, so the realised number of
+            # heterozygotes is binomial. Without this every replicate was
+            # identical and the reported 95% interval had zero width.
+            expected_F = 1 / (2 * N_eff) + (1 - 1 / (2 * N_eff)) * F
+            expected_H = max(0.0, min(1.0, 1 - expected_F))
+            drawn = rng.binomial(2 * N_eff, expected_H) / (2 * N_eff)
+            F = float(np.clip(1 - drawn, 0.0, 1.0))
 
             H_trajectories[rep, gen] = 1 - F
             F_trajectories[rep, gen] = F

@@ -129,17 +129,20 @@ def make_demo_genotype_data(
 
     Returns a flat list of GenotypeData, one entry per (individual, chrom).
     """
-    return generate_demo_genotypes(n_individuals=3, n_snps_per_chrom=300,
+    return generate_demo_genotypes(n_individuals=3, n_snps_per_chrom=4000,
                                    n_chroms=5, seed=seed)
 
 
 def generate_demo_genotypes(
     n_individuals: int = 3,
-    n_snps_per_chrom: int = 300,
+    n_snps_per_chrom: int = 4000,
     n_chroms: int = 5,
     seed: int = 42,
 ) -> list[GenotypeData]:
     """Generate synthetic genotype data with embedded ROH regions.
+
+    About 50 kb between markers, as on a dense genotyping panel. Runs of
+    homozygosity cannot be measured on sparser data.
 
     Individual 0 is highly inbred: large long ROH on every chromosome.
     Individual 1 is moderately inbred: medium ROH on most chromosomes.

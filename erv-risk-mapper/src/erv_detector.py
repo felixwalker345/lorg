@@ -89,7 +89,8 @@ def _deduplicate_hits(hits: list[dict]) -> list[dict]:
     return merged
 
 
-def detect_erv_windows(genome: dict[str, str]) -> list[dict]:
+def detect_erv_windows(genome: dict[str, str], window_size: int = WINDOW_SIZE,
+                       step_size: int | None = None) -> list[dict]:
     """Scan genome in sliding windows and return de-duplicated ERV hit records.
 
     Each hit dict contains:
@@ -97,12 +98,14 @@ def detect_erv_windows(genome: dict[str, str]) -> list[dict]:
         kmer_hits, has_poly_a, gc_content, window_len
     """
     raw_hits: list[dict] = []
+    if step_size is None:
+        step_size = max(window_size // 2, 1)
 
     for chrom, seq in genome.items():
         n = len(seq)
         pos = 0
         while pos < n:
-            end = min(pos + WINDOW_SIZE, n)
+            end = min(pos + window_size, n)
             window = seq[pos:end]
 
             best_family = None
@@ -134,6 +137,6 @@ def detect_erv_windows(genome: dict[str, str]) -> list[dict]:
             # Advance by STEP_SIZE but never go past the chromosome end
             if end == n:
                 break
-            pos += STEP_SIZE
+            pos += step_size
 
     return _deduplicate_hits(raw_hits)

@@ -2,7 +2,6 @@ import os
 import numpy as np
 
 from .vcf_parser import parse_vcf_legacy as parse_vcf, generate_synthetic_population
-from .froh_calculator import froh_from_population_data
 from .wf_simulator import run_wf_simulation, run_baseline_simulation
 from .viability_scorer import compute_viability_score
 from .report import write_froh_csv, write_trajectories_csv, write_viability_json, write_summary_report
@@ -35,9 +34,15 @@ def run_pipeline(args):
         n_replicates = args.n_replicates
         selection_coeff = args.selection_coeff
 
-    population_data = froh_from_population_data(population_data, rng=rng)
-
-    initial_F = float(np.mean([d["F_initial"] for d in population_data]))
+    mean_f = float(np.mean([d["F_initial"] for d in population_data]))
+    if mean_f < 0:
+        # F = 1 - Hobs/Hexp is negative when a sample is more heterozygous than
+        # its own allele frequencies predict, which happens readily with a
+        # handful of individuals. A simulation cannot start below zero.
+        print(f"NOTE: mean F is {mean_f:.3f}; these samples are more heterozygous "
+              "than their allele frequencies predict, which a small sample does "
+              "easily. Starting the projection from F = 0.")
+    initial_F = max(mean_f, 0.0)
 
     sim_result = run_wf_simulation(
         initial_F=initial_F,
@@ -59,7 +64,8 @@ def run_pipeline(args):
         rng=np.random.default_rng(99),
     )
 
-    score_result = compute_viability_score(sim_result, initial_F)
+    score_result = compute_viability_score(sim_result, initial_F,
+                                           baseline_result=baseline_result)
 
     froh_path = write_froh_csv(population_data, args.output_dir)
     traj_path = write_trajectories_csv(sim_result, args.output_dir)

@@ -10,7 +10,7 @@ _COMPOSITE_FIELDS = [
     "locus_name", "chrom", "start", "end", "insert_size_bp",
     "chromatin_score", "sequence_complexity_score", "gene_density_score",
     "size_penalty", "composite_tolerance", "tolerance_tier",
-    "n_genes", "n_exons", "n_regulatory",
+    "n_genes", "n_exons", "n_regulatory", "unannotated",
 ]
 
 
@@ -20,8 +20,9 @@ def _composite_rationale(row):
         parts.append("favourable chromatin context")
     if float(row.get("sequence_complexity_score", 0)) >= 0.7:
         parts.append("low structural motif burden")
-    if float(row.get("gene_density_score", 0)) >= 0.7:
-        parts.append("no overlapping genes")
+    if float(row.get("n_genes", 0) or 0) == 0:
+        parts.append("no annotation available" if row.get("unannotated")
+                     else "no overlapping genes")
     if float(row.get("size_penalty", 0)) >= 0.7:
         parts.append("insert within safe size range")
     tier = row.get("tolerance_tier", "")

@@ -1,43 +1,32 @@
-"""Estimate ERV insertion age from LTR divergence proxy."""
-
-import random
+"""Estimate ERV insertion age from the divergence between an element's two LTRs."""
 
 SUBSTITUTION_RATE = 2.2e-9  # substitutions per site per year (standard mammalian neutral rate)
 MOTIF_LENGTH = 8  # expected LTR motif length used as divergence denominator
+MIN_LTR_COMPARABLE = 50   # too few aligned bases to date the insertion
+MAX_AGE_MYA = 200.0       # beyond this the clock is saturated anyway
 
 
-def estimate_age(hit: dict, seed_offset: int = 0) -> float:
+def estimate_age(hit: dict, seed_offset: int = 0) -> float | None:
+    """Insertion age in millions of years, or None when it cannot be estimated.
+
+    A full-length ERV inserts with two identical LTRs, so the divergence between
+    them is a molecular clock: age = divergence / (2 * substitution_rate). That
+    needs both LTR sequences, which this tool's k-mer scan does not recover, so
+    the age is None unless the caller supplies ``ltr5_seq`` and ``ltr3_seq`` of
+    equal length.
+
+    Earlier versions returned a random number here, seeded from the hash of the
+    element's coordinates. Python salts string hashes per process, so the same
+    genome gave a different age, and a different risk tier, on every run.
     """
-    Estimate insertion age in millions of years (mya).
+    left, right = hit.get("ltr5_seq"), hit.get("ltr3_seq")
+    if not left or not right or len(left) != len(right):
+        return None
+    compared = [(a, b) for a, b in zip(left.upper(), right.upper())
+                if a in "ACGT" and b in "ACGT"]
+    if len(compared) < MIN_LTR_COMPARABLE:
+        return None
+    divergence = sum(a != b for a, b in compared) / len(compared)
+    age_mya = divergence / (2 * SUBSTITUTION_RATE) / 1_000_000
+    return round(min(age_mya, MAX_AGE_MYA), 2)
 
-    Molecular clock model: LTR divergence correlates with ERV insertion age.
-    Divergence = mismatches_between_LTR_motifs / expected_motif_length.
-    Age (years) = divergence / (2 * substitution_rate).
-
-    For demo data without real LTR sequences a seeded RNG produces plausible
-    divergence values consistent with the observed LTR type, yielding ages in
-    the range 1–50 mya.
-    """
-    rng = random.Random(hash(f"{hit['chrom']}_{hit['start']}_{seed_offset}") % (2**32))
-
-    ltr_type = hit.get("ltr_type", "solo")
-
-    # Estimate mismatches / motif_length as a proxy for LTR divergence.
-    # Full-LTR elements are youngest; solo LTRs (5' and 3' recombined away) are oldest.
-    if ltr_type == "full":
-        # 0–4 mismatches in an 8-mer motif → divergence 0.0–0.50 → ~1–11 mya
-        mismatches = rng.uniform(0.0, MOTIF_LENGTH * 0.50)
-    elif ltr_type == "partial":
-        # 3–6 mismatches → ~8–34 mya
-        mismatches = rng.uniform(MOTIF_LENGTH * 0.375, MOTIF_LENGTH * 0.75)
-    else:
-        # 5–8 mismatches → ~14–45 mya
-        mismatches = rng.uniform(MOTIF_LENGTH * 0.625, MOTIF_LENGTH)
-
-    divergence = mismatches / MOTIF_LENGTH
-    age_years = divergence / (2 * SUBSTITUTION_RATE)
-    age_mya = age_years / 1_000_000
-
-    # Clamp to biologically plausible range 1–50 mya
-    age_mya = max(1.0, min(50.0, age_mya))
-    return round(age_mya, 2)

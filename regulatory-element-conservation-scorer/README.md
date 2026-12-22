@@ -29,3 +29,31 @@ For each regulatory element, extracts the orthologous sequence in each target sp
 - `pyBigWig` — ATAC-seq BigWig signal extraction
 - `pybedtools` — BED interval operations and cross-species overlap
 - `matplotlib` — heatmap and ranking visualisation
+
+## Status
+
+Fixed in this branch, each fault now covered by `tests/test_scoring.py`:
+
+- **A BED file with a `track` or `browser` line crashed the parser.** Those lines
+  are part of the format and are now skipped.
+- **A genome missing the element's contig crashed, and then scored it as
+  divergent.** A missing contig now warns and the element is recorded as absent
+  rather than as having diverged, which is a different finding.
+- **Motifs were scanned on the forward strand only.** A transcription factor binds
+  either strand, so a site on the reverse strand was missed. Both strands are now
+  scanned and the strand is reported.
+- **A missing motif key raised `KeyError`** when a species had no scan result.
+- Elements whose coordinates run past the end of the sequence were silently
+  truncated and scored; the truncation is now reported.
+
+Known limits, unchanged:
+
+- **Nothing is aligned.** Identity is computed column by column between sequences
+  taken at the same coordinates, so it is only meaningful for genomes already in
+  the same coordinate system.
+- **"found" is not calibrated.** The score is the log-odds sum rescaled between
+  the worst and best possible match, not a p-value; several of these motifs reach
+  the default threshold in random sequence almost always. Treat motif retention as
+  weak evidence.
+- No phastCons/phyloP input, no real JASPAR matrices, and only five hardcoded
+  PWMs.

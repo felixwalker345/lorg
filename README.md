@@ -9,96 +9,148 @@ from ancient DNA to a living proxy, and from there to a viable restored populati
 
 Every tool must answer: *name the established package it would be cited instead of,
 and the de-extinction-specific reason yours exists anyway.* If the second answer is
-"none," it is a wrapper — see PORTFOLIO_TRIAGE.md for the full rationale.
+"none," it is a wrapper — see [PORTFOLIO_TRIAGE.md](PORTFOLIO_TRIAGE.md) for the
+full rationale.
 
 The defensible niche is **degraded/ancient DNA + proxy-genome engineering** — the
 exact setting where scikit-allel, PLINK, CRISPOR, BEAST, etc. silently assume clean
 modern data and a single reference individual.
 
+## What's here
+
+16 tools. Each is a self-contained directory with its own `src/`,
+`requirements.txt`, and a `--demo` mode that runs on synthetic data with no
+external input. **No tool here does everything its README plans.** Each one's
+"Status" section says what is built, what was wrong and is now fixed, and what is
+still missing — read it before trusting a number:
+
+```bash
+cd kinship-coefficient-calculator
+python run_calculator.py --demo --output-dir results/
+```
+
+The six population-genetics tools added most recently depend only on
+`numpy`, `pandas` and (optionally) `matplotlib`; the others list their
+dependencies in each directory's `requirements.txt` (`scipy`, `biopython`).
+
 ---
 
-## Core (novel) — 14 tools
+## Core (novel) — 9 tools
 
 Problems no existing package addresses. The contribution is the *problem definition
 and decision output*, even where the internal math is standard.
 
 | Tool | Why it exists |
 |------|---------------|
-| [`proxy-species-edit-burden-calculator`](proxy-species-edit-burden-calculator/) | **Flagship.** Computes "edits required to move a proxy genome toward a reconstructed target." The metric itself is the publishable contribution. |
-| [`large-insert-tolerance-predictor`](large-insert-tolerance-predictor/) | Position-effect risk for multi-gene cassettes — novel problem, nobody ships this. |
-| [`erv-risk-mapper`](erv-risk-mapper/) | Novel biosafety framing for genome-engineering campaigns involving ERV activation risk. |
+| [`proxy-species-edit-burden-calculator`](proxy-species-edit-burden-calculator/) | **Flagship.** "Edits required to move a proxy genome toward a reconstructed target." The metric itself is the contribution. |
+| [`large-insert-tolerance-predictor`](large-insert-tolerance-predictor/) | Position-effect risk for multi-gene cassettes — nobody ships this. |
+| [`erv-risk-mapper`](erv-risk-mapper/) | Biosafety framing for engineering campaigns with ERV-activation risk. |
 | [`regulatory-element-conservation-scorer`](regulatory-element-conservation-scorer/) | Non-coding component of edit burden; de-extinction-specific decision layer. |
-| [`regulatory-rewiring-analyser`](regulatory-rewiring-analyser/) | Gained/lost/relocated enhancers between proxy and target — novel comparative output. |
-| [`genetic-rescue-viability-estimator`](genetic-rescue-viability-estimator/) | Novel intervention-outcome model for managed genetic rescue. |
-| [`genetic-rescue-candidate-selector`](genetic-rescue-candidate-selector/) | Donor ranking balancing outbreeding risk — novel composite score. |
-| [`population-viability-genomics-estimator`](population-viability-genomics-estimator/) | Genomic MVP / extinction-probability integration. |
+| [`genetic-rescue-viability-estimator`](genetic-rescue-viability-estimator/) | Intervention-outcome model for managed genetic rescue. |
+| [`genetic-rescue-candidate-selector`](genetic-rescue-candidate-selector/) | Donor ranking balancing heterozygosity gain against outbreeding risk. |
 | [`conservation-priority-ranker`](conservation-priority-ranker/) | Multi-population composite urgency score. |
-| [`inbreeding-risk-forecaster`](inbreeding-risk-forecaster/) | Forward projection of inbreeding trajectory, not just current measurement. |
-| [`ancient-sample-authenticator`](ancient-sample-authenticator/) | Composite authenticity verdict tuned for de-extinction reference targets. |
-| [`phylogenetic-distance-estimator`](phylogenetic-distance-estimator/) | Framed as proxy/donor ranking; wraps standard distance methods but owns the decision layer. |
-| [`genome-edit-feasibility-scorer`](genome-edit-feasibility-scorer/) | Project-level decision layer integrating edit-burden inputs across loci and delivery constraints. |
-| [`multiplex-edit-planner`](multiplex-edit-planner/) | Germline-scale, many-edit planning is the de-extinction reality. Schedules batched edits across embryo/cell programmes. |
+| [`inbreeding-risk-forecaster`](inbreeding-risk-forecaster/) | Forward projection of the inbreeding trajectory, not just a current measurement. |
+| [`phylogenetic-distance-estimator`](phylogenetic-distance-estimator/) | Framed as proxy/donor ranking; owns the decision layer over standard distances. |
 
 ---
 
-## aDNA/proxy-aware — 14 tools
+## aDNA / proxy-aware — 7 tools
 
-Each wraps an established package and contributes **one novel layer**: a
-damage-aware null model, a single-proxy-individual mode, ancient-tip handling,
-or an interpretation/threshold layer. The baseline each differs from is stated
-in each tool's `README.md → Approach` section.
+Each wraps or re-implements a standard method and contributes **one novel
+layer**: a damage-aware null, a single-proxy-individual mode, ancient-tip
+handling, or an interpretation/threshold layer. For the Ne and kinship
+tools that layer is planned, not built. The baseline each differs from
+is stated in that tool's `README.md → Approach`.
 
 | Tool | Baseline | Novel layer |
 |------|----------|-------------|
-| [`ancestral-state-reconstructor`](ancestral-state-reconstructor/) | PastML / FastML | Target-genome reconstructor: reconstructs extinct sequence from proxy + aDNA, propagating damage uncertainty. **Second flagship.** |
-| [`ancient-dna-damage-classifier`](ancient-dna-damage-classifier/) | mapDamage2 / PMDtools | Wraps damage profiling tools; adds Bayesian per-read classifier and de-extinction authentication output. Absorbs `dna-fragmentation-profiler` scope. |
-| [`contamination-estimator`](contamination-estimator/) | ANGSD / schmutzi / ContamMix | Wraps all three; adds composite verdict layer. Does not re-derive likelihoods. |
-| [`palaeogenomic-coverage-assessor`](palaeogenomic-coverage-assessor/) | samtools depth | aDNA-specific metrics (endogenous fraction, duplication rate, breadth at low coverage) in one report. |
-| [`ancestral-gene-content-reconstructor`](ancestral-gene-content-reconstructor/) | Count / BadiRate | Input to target reconstruction; wraps gene-family evolution models. |
-| [`roh-interpreter`](roh-interpreter/) | PLINK / bcftools ROH | Interpretation layer on top of ROH calls; aDNA-aware (low-coverage, pseudo-haploid). |
-| [`positive-selection-signal-detector`](positive-selection-signal-detector/) | selscan / iHS | Reframed as "traits the proxy must recapitulate," with a damage-aware null. Not generic sweep-scanning. |
-| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | Justified by *ancient* introgression (degraded D-stat null). Otherwise it is Dsuite. |
-| [`effective-population-size-estimator`](effective-population-size-estimator/) | NeEstimator / PSMC | Keeps only the temporal/aDNA Ne angle; drops parts that duplicate NeEstimator. |
-| [`lineage-divergence-dater`](lineage-divergence-dater/) | BEAST / OxCal | Keeps the aDNA tip-dating mode; drops strict-clock parts BEAST owns. |
-| [`adaptive-diversity-scorer`](adaptive-diversity-scorer/) | scikit-allel | Composite is fine; depends on scikit-allel for Fst, owns the adaptive/neutral classification layer. |
-| [`gene-loss-detector`](gene-loss-detector/) | CESAR / Ortholog Finder | Lineage-specific loss mapped to proxy; kept only if degradation-robust. |
-| [`kinship-coefficient-calculator`](kinship-coefficient-calculator/) | KING / READ / lcMLkin | Novel only as aDNA kinship (low-coverage). Otherwise it is KING. |
-| [`synteny-block-visualiser`](synteny-block-visualiser/) | MCScanX / JCVI | Consolidated proxy-vs-target synteny tool. Absorbs `conserved-synteny-detector` and `genome-rearrangement-mapper` (both stubs, deleted). |
+| [`ancient-dna-damage-classifier`](ancient-dna-damage-classifier/) | mapDamage2 / PMDtools | Bayesian per-read damage classifier and de-extinction authentication output. |
+| [`roh-interpreter`](roh-interpreter/) | PLINK / bcftools ROH | Interpretation layer on ROH calls; aDNA-aware (low-coverage, pseudo-haploid). |
+| [`positive-selection-signal-detector`](positive-selection-signal-detector/) | selscan / iHS | Reframed as "traits the proxy must recapitulate," with a damage-aware null. |
+| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | Block-jackknife D corrected for C→T damage in ancient samples, admixture fraction and introgressed segments. |
+| [`effective-population-size-estimator`](effective-population-size-estimator/) | NeEstimator / PSMC | Theta-based and LD-based Ne from contemporary samples. The temporal/aDNA layer is **not built**. |
+| [`kinship-coefficient-calculator`](kinship-coefficient-calculator/) | KING / READ / lcMLkin | KING-robust, GRM and moment-IBD kinship from diploid calls. Pseudo-haploid support is **not built**. |
+| [`synteny-block-visualiser`](synteny-block-visualiser/) | MCScanX / JCVI | Consolidated proxy-vs-target synteny tool. |
 
 ---
 
-## Shared infra — 3 items
+## Shared infrastructure — 3 items
 
 | Item | Role |
 |------|------|
-| [`proxy-edit-designer/`](proxy-edit-designer/) | Consolidated CRISPR replacement for 20 deleted tools. Wraps CRISPOR/PrimeDesign; adds ancient-target scoring, multiplex ranking, and edit-burden emission. `src/salvaged/` contains production kernels (CFD scorer, off-target finder, base-editor analyser, HDR template builder) rescued from the deleted cluster. |
-| [`deextinct_core/`](deextinct_core/) | Shared Python package (`pip install -e deextinct_core/`). Defines `ProxyGenome`, `TargetReconstruction`, `DamageProfile` — the object graph passed between tools. All dataclasses support JSON round-trips for provenance emission. |
-| [`validation/`](validation/) | Simulation-based test harness. msprime + SLiM for popgen tools; `post-mortem-damage-simulator` (Briggs model) for aDNA tools. Per-tool accuracy benchmarks against known ground truth — non-negotiable for publication. |
+| [`proxy-edit-designer/`](proxy-edit-designer/) | Consolidated CRISPR replacement for 20 deleted tools. `src/salvaged/` holds kernels from the deleted tools (CFD scorer, off-target finder, base-editor analyser, edit applicator). The multiplex planner and ancient-target scorer are stubs. |
+| [`deextinct_core/`](deextinct_core/) | Shared data model (`ProxyGenome`, `TargetReconstruction`, `DamageProfile`) with JSON round-trips for provenance. |
+| [`validation/`](validation/) | `aadr_introgression.py` checks the introgression detector on published genomes. The simulation harness (damage simulator, fixtures, benchmarks) is still all stubs. |
 
 ---
+
+## Tests
+
+Fifteen of the sixteen tools have tests — 101 in all — and every test asserts a
+scientific invariant rather than that the code ran:
+
+```bash
+# from a tool directory
+python -m pytest tests/ -q
+```
+
+| Tools | Tests | What they check |
+|-------|-------|-----------------|
+| The six population-genetics tools | 49 | planted values recovered from simulated data; VCF input, including mismatched files |
+| `roh-interpreter` | 7 | runs do not cross centromeres; Ne follows from F |
+| `positive-selection-signal-detector` | 5 | the neutral false-positive rate; power at known ω |
+| The seven tools audited and fixed in this branch | 40 | each fault below, pinned so it cannot return |
+
+`introgression-detector` is checked on published genomes
+(`python validation/aadr_introgression.py CACHE_DIR`), and the kinship, ROH,
+Ne and diversity estimators on the Allen Ancient DNA Resource and 1000 Genomes
+(`python validation/published_genomes.py CACHE_DIR`). Everything else is tested
+on simulated data only.
+
+### What has not been audited
+
+`ancient-dna-damage-classifier` is the one tool with no tests, and neither it nor
+`proxy-edit-designer` nor `deextinct_core` has been checked against anything. Do
+not assume their numbers are right. The damage classifier matters most here,
+because `introgression-detector` can take damage rates from its report.
+
+### What auditing the ten older tools found
+
+Seven of the ten tools that predate this branch were producing wrong numbers
+silently. Each tool's README now has a "Status" section listing its faults; the
+worst were:
+
+- a variant count that tracked the sampling parameter instead of the divergence
+  (724 variants reported for three real differences);
+- a "95% confidence interval" of zero width, because the simulation had no
+  randomness in it;
+- an FROH that was the inbreeding coefficient plus Gaussian noise;
+- loci absent from the reference genome ranking as the *best* insertion sites;
+- insertion ages drawn at random, changing between identical runs;
+- two sequences with no overlapping sites reported as identical.
+
+All of the above are fixed and pinned by tests. What could not be fixed without
+building a method that is not there — no sequence alignment, uncalibrated motif
+scores, k-mer ERV signatures that fire on random sequence — is now stated plainly
+in each README instead of being implied to work.
 
 ## What was removed (and why)
 
-See [PORTFOLIO_TRIAGE.md](PORTFOLIO_TRIAGE.md) for the full rationale.
-In brief: **~70 tools deleted** across six categories:
+See [PORTFOLIO_TRIAGE.md](PORTFOLIO_TRIAGE.md) for the full account. In brief:
 
-| Category | Count | Reason |
-|----------|-------|--------|
-| Generic population genetics | 9 | scikit-allel / PLINK / ADMIXTURE / dadi / BEAST own this |
-| Clinical / human-variant | 11 | Wrong domain — VEP / CADD / SpliceAI / InterVar |
-| Generic assembly / annotation / RNA-seq | 16 | QUAST / BUSCO / AGAT / RepeatMasker / WGCNA |
-| Generic comparative genomics | 9 | OrthoFinder / CAFE / MCScanX / liftOver |
-| Synthetic biology | 6 | Different product — COBRApy / Benchling |
-| CRISPR cluster (near-duplicates) | 20 | CRISPOR / PrimeDesign / inDelphi / BE-Hive; consolidated into `proxy-edit-designer` |
-
----
+- **Round 1:** ~70 wrapper tools deleted across six categories (generic popgen,
+  clinical/human-variant, generic assembly/annotation, generic comparative
+  genomics, synthetic biology, and a 20-tool CRISPR near-duplicate cluster).
+- **Round 2:** of the 31-tool target spec, the 6 easiest were implemented and
+  the 12 remaining stubs were cut, most of them because they need BAM input,
+  phylogenetics or a molecular clock. They remain in git history
+  (branch `triage-refactor`) for a later round.
 
 ## Directory count
 
 | Category | Count |
 |----------|-------|
-| Core (novel) tools | 14 |
-| aDNA/proxy-aware (PIVOT) tools | 14 |
-| Shared infra additions | 3 |
-| **Total shipped** | **31** |
-| Internal benchmark utility (`validation/post-mortem-damage-simulator`) | 1 |
+| Core (novel) tools | 9 |
+| aDNA/proxy-aware tools | 7 |
+| Shared infrastructure | 3 |
+| **Total tools** | **16** |

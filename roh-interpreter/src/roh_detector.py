@@ -36,62 +36,62 @@ def detect_roh(
     step: int = 1,
     homo_threshold: float = 0.95,
     min_snps: int = 10,
+    max_gap_bp: int = 1_000_000,
+    bridge_bp: int = 500_000,
+    min_length_bp: int = 500_000,
 ) -> list[ROHSegment]:
     """Detect ROH segments using a sliding window approach.
 
-    The algorithm marks each SNP position as "in an ROH" if the window
-    centred on it (or starting at it) has a homozygosity fraction >=
-    *homo_threshold*.  Contiguous runs of marked positions are then merged
-    into ROHSegment objects.  Segments with fewer than *min_snps* SNPs are
-    discarded.
+    A segment never spans more than *max_gap_bp* without a genotyped site: a
+    centromere is not a run of homozygosity. Segments at least *min_length_bp*
+    long and within *bridge_bp* of each other are joined, because scattered
+    genotyping errors otherwise cut one true run into several. Segments shorter
+    than *min_length_bp* are dropped; on a genotyping panel the short ones are
+    mostly shared ancient background rather than parental relatedness.
 
     Length classes assigned to each segment:
       ``"short"``  — < 100 kb  (ancient bottleneck signal)
-      ``"medium"`` — 100 kb – 1 Mb  (moderate / historical inbreeding)
+      ``"medium"`` — 100 kb - 1 Mb  (moderate / historical inbreeding)
       ``"long"``   — > 1 Mb  (recent inbreeding, last few generations)
     """
     positions = np.array(gdata.positions, dtype=np.int64)
     homo = np.array(gdata.is_homozygous, dtype=np.float64)
     n = len(positions)
-
     if n < window_size:
         return []
 
-    in_roh = np.zeros(n, dtype=bool)
-    for start in range(0, n - window_size + 1, step):
-        end = start + window_size
-        frac = homo[start:end].mean()
-        if frac >= homo_threshold:
-            in_roh[start:end] = True
-
-    # Merge contiguous flagged positions into segments
     segments: list[ROHSegment] = []
-    i = 0
-    while i < n:
-        if in_roh[i]:
-            j = i
-            while j < n and in_roh[j]:
-                j += 1
-            seg_snps = j - i
-            if seg_snps >= min_snps:
-                start_pos = int(positions[i])
-                end_pos = int(positions[j - 1])
-                length_bp = end_pos - start_pos
-                mean_homo = float(homo[i:j].mean())
-                lclass = _length_class(length_bp)
-                segments.append(ROHSegment(
-                    individual_id=gdata.individual_id,
-                    chrom=gdata.chrom,
-                    start_pos=start_pos,
-                    end_pos=end_pos,
-                    n_snps=seg_snps,
-                    length_bp=length_bp,
-                    length_class=lclass,
-                    mean_homozygosity=round(mean_homo, 4),
-                ))
-            i = j
-        else:
-            i += 1
+    cuts = np.flatnonzero(np.diff(positions) > max_gap_bp) + 1
+    for lo, hi in zip([0, *cuts], [*cuts, n]):
+        if hi - lo < window_size:
+            continue
+        in_roh = np.zeros(hi - lo, dtype=bool)
+        for start in range(0, hi - lo - window_size + 1, step):
+            if homo[lo + start:lo + start + window_size].mean() >= homo_threshold:
+                in_roh[start:start + window_size] = True
+        pieces: list[list[int]] = []
+        edges = np.flatnonzero(np.diff(np.concatenate(([0], in_roh.astype(int), [0])))) + lo
+        for first, stop in zip(edges[::2], edges[1::2]):
+            if stop - first < min_snps or positions[stop - 1] - positions[first] < min_length_bp:
+                continue
+            if pieces and positions[first] - positions[pieces[-1][1] - 1] <= bridge_bp:
+                pieces[-1][1] = int(stop)
+            else:
+                pieces.append([int(first), int(stop)])
+        for first, stop in pieces:
+            length_bp = int(positions[stop - 1] - positions[first])
+            if length_bp < min_length_bp:
+                continue
+            segments.append(ROHSegment(
+                individual_id=gdata.individual_id,
+                chrom=gdata.chrom,
+                start_pos=int(positions[first]),
+                end_pos=int(positions[stop - 1]),
+                n_snps=stop - first,
+                length_bp=length_bp,
+                length_class=_length_class(length_bp),
+                mean_homozygosity=round(float(homo[first:stop].mean()), 4),
+            ))
     return segments
 
 

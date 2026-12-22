@@ -28,3 +28,30 @@ Performs multiple sequence alignment if unaligned input is provided, using a pro
 - `pandas` — distance matrix and ranking table handling
 - `matplotlib` — heatmap and dendrogram plotting
 - `numpy` — numerical operations
+
+## Status
+
+Fixed in this branch, each fault now covered by `tests/test_distances.py`:
+
+- **Two sequences with no overlapping sites were reported as identical.** With
+  every shared column a gap, the distance came back 0.0 and the pair ranked as the
+  closest in the output. Pairs with fewer than 50 comparable bases are now NaN,
+  which the CSV leaves blank and the ranking puts last.
+- **A saturated pair returned a sentinel of 5.0, and that set the scale.** The
+  normalisation divided by the largest value, so one unmeasurable pair compressed
+  every real distance. Saturated pairs are NaN too, and normalisation now ignores
+  non-finite values.
+- **A missing dependency was silently swallowed.** `except Exception` around the
+  tree build hid the fact that biopython was not installed, and the star topology
+  that replaced the neighbour-joining tree was presented as a tree. It now warns
+  that the tree is a star topology and why. With biopython present the real NJ
+  tree is built.
+- Identical sequences gave `-0.0`; they now give `0.0`.
+
+Known limits, unchanged:
+
+- **Nothing is aligned.** Input must already be an alignment; the tool compares
+  column by column.
+- JC69 and K2P only, with no rate heterogeneity, no bootstrap and no model test.
+- Branch lengths from the star-topology fallback are mean distances halved, which
+  is not a phylogeny. Install biopython.
