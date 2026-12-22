@@ -94,9 +94,9 @@ def run_pipeline(
     abba_u, baba_u = abba[usable], baba[usable]
     jack = dstat.block_jackknife_d(abba_u, baba_u)
 
-    f4 = None
+    f4 = f4_se = None
     if test == "f4_ratio":
-        f4 = _admixture_fraction(
+        f4, f4_se = _admixture_fraction(
             dosages, gm.sample_ids, pop_map, freqs, pops, weights,
             keep & ~damage_info["f_g_excluded"])
 
@@ -107,7 +107,8 @@ def run_pipeline(
     genome_wide = {
         "test": IntrogressionTest(test).value,
         "d_statistic": None if np.isnan(jack["d"]) else round(jack["d"], 4),
-        "f4_ratio": None if f4 is None else round(f4, 6),
+        "f4_ratio": None if f4 is None or np.isnan(f4) else round(f4, 6),
+        "f4_ratio_se": None if f4_se is None or np.isnan(f4_se) else round(f4_se, 6),
         "z_score": round(jack["z"], 3),
         "p_value": float(f"{jack['p']:.3g}"),
         "n_abba": int(round(float(np.sum(abba_u)))),
@@ -195,14 +196,20 @@ def _handle_damage(gm, pop_map, pops, rates, transversions_only, fixed_sites):
     record("corrected", both)
     ts_jack = d_of(fixed, ts)
     # The damage rate is an input, so check it: once corrected, transitions
-    # should tell the same story as transversions.
+    # should tell the same story as transversions. On a panel the two classes may
+    # have been ascertained differently and disagree without any damage (Yoruba
+    # against French on the 1240k panel does), so there it is only a warning.
     if np.isfinite([ts_jack["se"], tv_jack["se"]]).all():
         gap = (ts_jack["d"] - tv_jack["d"]) / np.hypot(ts_jack["se"], tv_jack["se"])
         info["agreement_z"] = round(float(gap), 3)
         if abs(gap) >= DAMAGE_AGREEMENT_Z:
+            if not fixed_sites:
+                logger.warning("Corrected transitions disagree with transversions (Z = %.1f): "
+                               "the damage rates may be wrong. Using transversions only.", gap)
+                return use_transversions("corrected transitions disagree with transversions")
             logger.warning("Corrected transitions disagree with transversions (Z = %.1f): the "
-                           "damage rates do not fit these calls. Using transversions only.", gap)
-            return use_transversions("damage rates do not fit the data")
+                           "damage rates may be wrong, or the panel chose the two classes "
+                           "differently.", gap)
         info["transversions_support"] = bool(
             tv_jack["z"] * np.sign(both["z"]) >= DAMAGE_AGREEMENT_Z)
         if abs(both["z"]) >= Z_SCORE_THRESHOLD and not info["transversions_support"]:
@@ -267,7 +274,7 @@ def _segments(windows, abba, baba, p1, p2, p3, genome_d: float,
 
 
 def _admixture_fraction(dosages, sample_ids, pop_map, freqs, pops, weights,
-                        keep) -> float:
+                        keep) -> tuple[float, float]:
     p1, p2, p3, outgroup = pops
     members = [s for s in sample_ids if pop_map.get(s) == p3]
     if len(members) < 2:

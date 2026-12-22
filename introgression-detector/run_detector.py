@@ -132,7 +132,7 @@ def _print_summary(result: dict) -> None:
         if abs(gw["z_score"]) >= 3 and damage["transversions_support"] is False:
             print("  not called: transversions alone do not support this signal")
         if gw["f4_ratio"] is not None:
-            print(f"Admixture fraction f_G: {gw['f4_ratio']}")
+            print(f"Admixture fraction f_G: {gw['f4_ratio']} (SE {gw['f4_ratio_se']})")
     print(f"Introgressed segments detected: {len(segments)}")
     out = result.get("output_files", {})
     print("Output files:")

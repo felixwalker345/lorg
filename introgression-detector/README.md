@@ -22,9 +22,10 @@ linear in each frequency, so D stays unbiased when the corrected values go in.
   correction would need sites where no sample showed a damaged base, and a
   variants-only VCF leaves those out. The tool then uses transversions only.
   `--fixed-sites` lifts this for capture panels or all-sites VCFs.
-- Corrected transitions are checked against transversions. If they disagree (|Z| ≥ 2)
-  only transversions are used, and no result is called significant unless
-  transversions alone point the same way (Z ≥ 2).
+- No corrected result is called significant unless transversions alone point the same
+  way (Z ≥ 2). If the two disagree (|Z| ≥ 2) only transversions are used, except with
+  `--fixed-sites`, where it is a warning: capture panels can choose transitions and
+  transversions differently, and then they disagree without any damage.
 - D is reported uncorrected, corrected and from transversions alone.
 
 **Inputs:** Multi-population VCF of bi-allelic SNPs; TSV mapping sample IDs to population labels (columns: sample, population); optional TSV of damage rates.
@@ -78,7 +79,37 @@ yourself or use `--transversions-only`. Pseudo-haploid calls may be coded `1` or
 
 ## Status
 
-Implemented, and tested on simulated data only. In 24 simulated datasets per row, with
+Implemented, and checked on published human genomes and on simulations.
+
+### Published genomes
+
+Allen Ancient DNA Resource v62, 1.15 million autosomal sites, chimpanzee outgroup.
+Reproduce with `python validation/aadr_introgression.py CACHE_DIR`.
+
+| Test | Result |
+|---|---|
+| Neanderthal ancestry in French, against Yoruba | 1.9% ± 0.3, Z = 6.9 (published estimates are about 2%) |
+| Neanderthal ancestry in Han, against Yoruba | 2.1% ± 0.3, Z = 6.4 |
+| Yoruba and Esan; French and British; French and Sardinian | none, \|Z\| < 1 |
+| Two ancient Europeans, good genomes | 1.9% ± 0.3 |
+| The same two people, untreated libraries with damage | 1.8% ± 0.4 after correction |
+| Three people, good genome against own damaged library (9 tests) | none significant, largest \|Z\| 1.4 |
+
+- **Damage was about 1% per call** in these three untreated libraries, and it acted as
+  modelled: an excess of C→T and G→A, raising D where T or A is the new allele and lowering it
+  where C or G is.
+- **The correction made little difference here.** Those two effects nearly cancel, so
+  uncorrected D was not significantly wrong either (largest |Z| 2.2 in the nine
+  self-comparisons). It matters more with heavier damage, or damage on both sides.
+- **Contamination is not modelled and can double the answer.** With the Goyet and Spy
+  Neanderthals as P3, French ancestry reads 4.7%. Spy carries a present-day human
+  signal of about 4% and Goyet about 1.6%, in transversions too, so it is not damage.
+- The segment finder reported nothing on this panel, which is too sparse for it. It has
+  not been checked on whole genomes.
+
+### Simulations
+
+In 24 simulated datasets per row, with
 two thirds of variable sites being transitions, the number called significant was:
 
 | Simulation | Uncorrected | This tool |

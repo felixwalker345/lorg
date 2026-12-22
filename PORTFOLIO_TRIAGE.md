@@ -81,4 +81,5 @@ earlier) if a later round implements them properly.
 
 16 tools (see the root `README.md` tables), the `proxy-edit-designer` CRISPR
 consolidation (salvaged kernels, with two modules still stubs), the
-`deextinct_core` shared data model, and `validation/`, which is still all stubs.
+`deextinct_core` shared data model, and `validation/`, which is stubs apart from
+`aadr_introgression.py`.

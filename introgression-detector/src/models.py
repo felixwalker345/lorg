@@ -25,6 +25,7 @@ class IntrogressionResult:
     test: IntrogressionTest
     d_statistic: float | None
     f4_ratio: float | None
+    f4_ratio_se: float | None
     z_score: float
     p_value: float
     n_abba: int | None

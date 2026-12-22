@@ -79,16 +79,16 @@ is stated in that tool's `README.md → Approach`.
 |------|------|
 | [`proxy-edit-designer/`](proxy-edit-designer/) | Consolidated CRISPR replacement for 20 deleted tools. `src/salvaged/` holds kernels from the deleted tools (CFD scorer, off-target finder, base-editor analyser, edit applicator). The multiplex planner and ancient-target scorer are stubs. |
 | [`deextinct_core/`](deextinct_core/) | Shared data model (`ProxyGenome`, `TargetReconstruction`, `DamageProfile`) with JSON round-trips for provenance. |
-| [`validation/`](validation/) | Placeholder for a simulation-based harness: the damage simulator, fixtures and benchmarks are all stubs. |
+| [`validation/`](validation/) | `aadr_introgression.py` checks the introgression detector on published genomes. The simulation harness (damage simulator, fixtures, benchmarks) is still all stubs. |
 
 ---
 
 ## Tests
 
 The six population-genetics tools have tests that recover planted values from
-simulated data and run on VCF input, including mismatched files. All of the data
-is simulated; none of the tools has been checked on a published dataset. The
-other ten have no tests here:
+simulated data and run on VCF input, including mismatched files. Only
+`introgression-detector` has been checked on published genomes (see its README).
+The other ten tools have no tests here:
 
 ```bash
 # from a tool directory
