@@ -30,6 +30,7 @@ class IntrogressionResult:
     n_abba: int | None
     n_baba: int | None
     significant: bool
+    damage: dict      # how damage was handled, and D computed each way
     population_config: PopulationConfig
 
 

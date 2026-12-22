@@ -46,14 +46,14 @@ tables or VCFs, and were cut to keep the round small.
 All consume a VCF, use standard or clearly-documented composite methods, ship a
 `--demo` with planted ground truth, and have end-to-end tests on simulated data.
 "Built" means the standard method. The ancient-DNA layers planned for the
-kinship, Ne and introgression tools are not built; see each README's "Status".
+kinship and Ne tools are not built; see each README's "Status".
 
 | Tool | Method | Why it is "easy" |
 |------|--------|------------------|
 | `kinship-coefficient-calculator` | KING-robust, GRM, and method-of-moments IBD | closed-form; demo recovers duplicate 0.5 / parent-child 0.25 |
 | `effective-population-size-estimator` | theta = 4Neμ (Watterson, Tajima) + LD-Ne (Waples 2006) | closed-form; demo recovers a planted Ne |
 | `inbreeding-risk-forecaster` | F_ROH now + forward recurrence F_t = 1-(1-ΔF)^t(1-F0) | self-contained projection |
-| `introgression-detector` | Patterson's D (ABBA-BABA) + block jackknife | standard statistic; demo plants and recovers P3→P2 gene flow; no damage-aware null |
+| `introgression-detector` | Patterson's D (ABBA-BABA) + block jackknife | standard statistic; demo plants and recovers P3→P2 gene flow; damage correction added later |
 | `conservation-priority-ranker` | weighted composite of five standardised components | pure decision layer |
 | `genetic-rescue-candidate-selector` | heterozygosity gain vs outbreeding-depression risk | pure decision layer |
 

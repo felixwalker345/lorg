@@ -105,12 +105,15 @@ def align_sites(matrices: list[GenotypeMatrix]) -> list[GenotypeMatrix]:
             for m, ix in zip(matrices, indexes)]
 
 
-def _dosage(gt: str) -> int:
-    """Alt-allele count of a diploid call; haploid and partial calls are missing.
+def _dosage(gt: str, haploid_ok: bool = False) -> int:
+    """Alt-allele count of a diploid call; partial calls are missing.
 
-    Counting a haploid ``1`` as dosage 1 would turn it into a heterozygote.
+    A haploid call is missing too, or with ``haploid_ok`` a homozygote: counting
+    ``1`` as dosage 1 would turn it into a heterozygote.
     """
     alleles = gt.replace("|", "/").split("/")
+    if haploid_ok and len(alleles) == 1:
+        alleles *= 2
     if len(alleles) != 2 or not all(a.isdigit() for a in alleles):
         return MISSING
     return sum(int(a) > 0 for a in alleles)
@@ -120,6 +123,7 @@ def parse_vcf(
     path: str,
     min_gq: int = 0,
     min_dp: int = 0,
+    haploid_ok: bool = False,
 ) -> GenotypeMatrix:
     """Parse a (optionally gzipped) VCF into a :class:`GenotypeMatrix`.
 
@@ -129,6 +133,10 @@ def parse_vcf(
         VCF path, plain or ``.gz``.
     min_gq, min_dp:
         Per-genotype GQ / DP floors. A genotype below either is set to missing.
+    haploid_ok:
+        Read haploid calls as homozygotes. Right for allele frequencies, wrong for
+        anything that counts heterozygotes.
+
     Only bi-allelic SNPs are kept: indels and multi-allelic sites are skipped.
     """
     opener = gzip.open if str(path).endswith(".gz") else open
@@ -163,7 +171,7 @@ def parse_vcf(
             site = []
             for s in cols[9:9 + len(samples)]:
                 parts = s.split(":")
-                dose = _dosage(parts[gt_i]) if gt_i < len(parts) else MISSING
+                dose = _dosage(parts[gt_i], haploid_ok) if gt_i < len(parts) else MISSING
                 n_haploid += gt_i < len(parts) and parts[gt_i].isdigit()
                 if dose != MISSING and min_gq and gq_i is not None and gq_i < len(parts):
                     try:
@@ -184,7 +192,7 @@ def parse_vcf(
             refs.append(ref)
             alts.append(alt)
 
-    if n_haploid:
+    if n_haploid and not haploid_ok:
         logger.warning("%d haploid genotype calls treated as missing.", n_haploid)
     if not samples or not rows:
         return GenotypeMatrix(samples, np.array([], dtype=object),

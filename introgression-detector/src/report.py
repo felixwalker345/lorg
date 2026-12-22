@@ -19,8 +19,9 @@ def write_outputs(output_dir: Path, genome_wide: dict, segments: list[dict],
     out["result"] = str(gj)
 
     sum_tsv = output_dir / "introgression_summary.tsv"
-    flat = {k: v for k, v in genome_wide.items() if k != "population_config"}
-    pd.DataFrame([{**flat, **genome_wide["population_config"]}]).to_csv(
+    flat = {k: v for k, v in genome_wide.items() if k not in ("population_config", "damage")}
+    damage = {f"damage_{k}": v for k, v in genome_wide["damage"].items()}
+    pd.DataFrame([{**flat, **genome_wide["population_config"], **damage}]).to_csv(
         sum_tsv, sep="\t", index=False)
     out["genome_wide"] = str(sum_tsv)
 

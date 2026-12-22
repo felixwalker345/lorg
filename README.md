@@ -57,8 +57,8 @@ and decision output*, even where the internal math is standard.
 
 Each wraps or re-implements a standard method and contributes **one novel
 layer**: a damage-aware null, a single-proxy-individual mode, ancient-tip
-handling, or an interpretation/threshold layer. For the introgression, Ne and
-kinship tools that layer is planned, not built. The baseline each differs from
+handling, or an interpretation/threshold layer. For the Ne and kinship
+tools that layer is planned, not built. The baseline each differs from
 is stated in that tool's `README.md → Approach`.
 
 | Tool | Baseline | Novel layer |
@@ -66,7 +66,7 @@ is stated in that tool's `README.md → Approach`.
 | [`ancient-dna-damage-classifier`](ancient-dna-damage-classifier/) | mapDamage2 / PMDtools | Bayesian per-read damage classifier and de-extinction authentication output. |
 | [`roh-interpreter`](roh-interpreter/) | PLINK / bcftools ROH | Interpretation layer on ROH calls; aDNA-aware (low-coverage, pseudo-haploid). |
 | [`positive-selection-signal-detector`](positive-selection-signal-detector/) | selscan / iHS | Reframed as "traits the proxy must recapitulate," with a damage-aware null. |
-| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | Block-jackknife D, admixture fraction and introgressed segments. The damage-aware null is **not built**. |
+| [`introgression-detector`](introgression-detector/) | Dsuite / ADMIXTOOLS | Block-jackknife D corrected for C→T damage in ancient samples, admixture fraction and introgressed segments. |
 | [`effective-population-size-estimator`](effective-population-size-estimator/) | NeEstimator / PSMC | Theta-based and LD-based Ne from contemporary samples. The temporal/aDNA layer is **not built**. |
 | [`kinship-coefficient-calculator`](kinship-coefficient-calculator/) | KING / READ / lcMLkin | KING-robust, GRM and moment-IBD kinship from diploid calls. Pseudo-haploid support is **not built**. |
 | [`synteny-block-visualiser`](synteny-block-visualiser/) | MCScanX / JCVI | Consolidated proxy-vs-target synteny tool. |

@@ -28,6 +28,16 @@ def build_parser() -> argparse.ArgumentParser:
                         help="TSV mapping sample IDs to population labels.")
     parser.add_argument("--demo", action="store_true",
                         help="Run on synthetic data without real input.")
+    parser.add_argument("--demo-damage", action="store_true",
+                        help="Synthetic data with a damaged P2 and no gene flow.")
+    parser.add_argument("--damage", metavar="TSV", default=None,
+                        help="Damage per ancient sample: columns sample and damage_rate, or "
+                             "profile (JSON from ancient-dna-damage-classifier).")
+    parser.add_argument("--transversions-only", action="store_true",
+                        help="Ignore C/T and G/A sites instead of correcting them.")
+    parser.add_argument("--fixed-sites", action="store_true",
+                        help="The site list was chosen without reference to these samples "
+                             "(a capture panel, or every callable site).")
     parser.add_argument("-o", "--output-dir", metavar="DIR", default="./results",
                         help="Output directory.")
     parser.add_argument("--p1", default="pop1", metavar="POP",
@@ -53,6 +63,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def validate_args(args: argparse.Namespace) -> None:
+    if args.demo_damage:
+        return
+    if args.demo and args.damage:
+        _fatal("--damage needs real input; try --demo-damage.")
+    if args.damage and not Path(args.damage).exists():
+        _fatal(f"Damage table not found: {args.damage}")
     if not args.demo and args.vcf is None:
         _fatal("Provide a VCF file or use --demo.")
     if not args.demo and args.vcf and not Path(args.vcf).exists():
@@ -83,6 +99,10 @@ def main(argv: list[str] | None = None) -> int:
             test=args.test,
             window_kb=args.window_kb,
             no_plot=args.no_plot,
+            damage_table=Path(args.damage) if args.damage else None,
+            transversions_only=args.transversions_only,
+            fixed_sites=args.fixed_sites,
+            demo_damage=args.demo_damage,
         )
     except NotImplementedError:
         print("ERROR: This tool is not yet implemented.", file=sys.stderr)
@@ -101,7 +121,16 @@ def _print_summary(result: dict) -> None:
     print(f"\nIntrogression Detector v{result['pipeline_version']}")
     if gw:
         print(f"Genome-wide D: {gw.get('d_statistic', 'N/A')} (Z = {gw['z_score']}, "
-              f"{'significant' if gw['significant'] else 'not significant'} at |Z| >= 3)")
+              f"{'significant' if gw['significant'] else 'not significant'})")
+        damage = gw["damage"]
+        if damage["mode"] != "none":
+            print(f"  damage handling: {damage['mode']}"
+                  + (f" ({damage['reason']})" if damage["reason"] else ""))
+            for name in ("uncorrected", "corrected", "transversions"):
+                if damage[f"{name}_d"] is not None:
+                    print(f"  D {name:13s}: {damage[f'{name}_d']} (Z = {damage[f'{name}_z']})")
+        if abs(gw["z_score"]) >= 3 and damage["transversions_support"] is False:
+            print("  not called: transversions alone do not support this signal")
         if gw["f4_ratio"] is not None:
             print(f"Admixture fraction f_G: {gw['f4_ratio']}")
     print(f"Introgressed segments detected: {len(segments)}")
