@@ -57,6 +57,7 @@ def main() -> int:
         output_dir=args.output_dir,
         no_plot=args.no_plot,
         plot_fmt=args.plot_format,
+        window_size=args.window_size,
     )
 
     print(f"ERV elements detected: {result['n_erv_hits']}")

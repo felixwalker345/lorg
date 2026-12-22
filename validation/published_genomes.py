@@ -33,12 +33,12 @@ TWICE = [("S_Adygei-2.DG", "HGDP01401.DG"), ("S_Adygei-1.DG", "HGDP01402.DG"),
 BROTHERS = ("I3949.DG", "I6714.DG")
 
 
-def load_tool(name):
+def load_tool(name, modules=("pipeline", "pipeline_popgen", "vcf_parser")):
     """Every tool calls its package ``src``, so drop the previous one first."""
     for module in [m for m in sys.modules if m == "src" or m.startswith("src.")]:
         del sys.modules[module]
     sys.path.insert(0, str(ROOT / name))
-    return [importlib.import_module(f"src.{m}") for m in ("pipeline", "pipeline_popgen", "vcf_parser")]
+    return [importlib.import_module(f"src.{m}") for m in modules]
 
 
 def annotations():
@@ -90,6 +90,27 @@ def check_homozygosity(sample):
     for i, published in sample:
         tool.append(sum(r.length for r in runs if r.sample == i and r.length > 4e6) / 1e6)
         out.append(f"  {i:18s}{published:6.0f} {tool[-1]:6.0f}   {froh.get(i, 0):.3f}")
+    return "\n".join(out + [f"  correlation {np.corrcoef([p for _, p in sample], tool)[0, 1]:.3f}"])
+
+
+def check_roh_interpreter(sample):
+    """The other homozygosity tool, which has its own detector."""
+    logging.disable(logging.WARNING)
+    load_tool("roh-interpreter", ())
+    from src.froh_calculator import compute_froh
+    from src.roh_detector import detect_roh
+    from src.vcf_parser import GenotypeData
+    k, chrom, pos, _, _ = autosomes()
+    out, tool = ["ROH INTERPRETER published cM >4 cM | tool Mb in runs >4 Mb | F_ROH long"], []
+    for i, published in sample:
+        calls = np.load(CACHE / f"{i}.npy")[k]
+        segments = []
+        for c in np.unique(chrom):
+            at = np.flatnonzero((chrom == c) & (calls >= 0))
+            segments += detect_roh(GenotypeData(i, str(c), pos[at].tolist(),
+                                                (calls[at] != 1).tolist()))
+        tool.append(sum(s.length_bp for s in segments if s.length_bp > 4e6) / 1e6)
+        out.append(f"  {i:18s}{published:6.0f} {tool[-1]:6.0f}   {compute_froh(i, segments).froh_long:.3f}")
     return "\n".join(out + [f"  correlation {np.corrcoef([p for _, p in sample], tool)[0, 1]:.3f}"])
 
 
@@ -153,6 +174,7 @@ def main():
     autosomes()
     with ProcessPoolExecutor(3) as pool:
         for job in [pool.submit(check_kinship), pool.submit(check_homozygosity, sample),
+                    pool.submit(check_roh_interpreter, sample),
                     pool.submit(check_ld_ne, groups), pool.submit(check_diversity)]:
             print(job.result(), flush=True)
 

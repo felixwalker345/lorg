@@ -24,6 +24,8 @@ def run_pipeline(
     window_size: int = 50,
     homo_threshold: float = 0.95,
     genome_length: int = 2_700_000_000,
+    min_length_kb: int = 500,
+    max_gap_kb: int = 1000,
     generation_time: float = 25.0,
     no_plot: bool = False,
 ) -> dict:
@@ -48,7 +50,9 @@ def run_pipeline(
 
     all_segments: list[ROHSegment] = []
     for gd in gdata_list:
-        segs = detect_roh(gd, window_size=window_size, homo_threshold=homo_threshold)
+        segs = detect_roh(gd, window_size=window_size, homo_threshold=homo_threshold,
+                          min_length_bp=min_length_kb * 1000,
+                          max_gap_bp=max_gap_kb * 1000)
         all_segments.extend(segs)
     logger.info("Detected %d ROH segments total.", len(all_segments))
 

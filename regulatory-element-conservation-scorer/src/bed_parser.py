@@ -9,7 +9,7 @@ def parse_bed(bed_path):
     with open(bed_path) as fh:
         for line in fh:
             line = line.strip()
-            if not line or line.startswith("#"):
+            if not line or line.startswith(("#", "track", "browser")):
                 continue
             parts = line.split("\t")
             if len(parts) < 3:

@@ -34,8 +34,12 @@ def classify_blocks(chains, genome1, genome2, min_block_length=1000, k=15):
         strand = chain.get("strand", "+")
         g1_start = chain["g1_start"]
         g1_end = chain["g1_end"] + k
-        g2_start = chain["g2_start"]
-        g2_end = chain["g2_end"] + k
+        # In a '-' chain the seeds run down genome 2, so g2_start holds the
+        # largest position and g2_end the smallest.
+        if strand == "-":
+            g2_start, g2_end = chain["g2_end"], chain["g2_start"] + k
+        else:
+            g2_start, g2_end = chain["g2_start"], chain["g2_end"] + k
 
         g1_span = abs(g1_end - g1_start)
         g2_span = abs(g2_end - g2_start)
@@ -54,11 +58,7 @@ def classify_blocks(chains, genome1, genome2, min_block_length=1000, k=15):
         else:
             block_type = "collinear"
 
-        # Ensure g2 coordinates are in ascending order for collinear/translocation display
-        if g2_start > g2_end:
-            g2_start, g2_end = g2_end, g2_start
-
-        identity = _compute_identity(chain["seeds"], k)
+        seed_coverage = _seed_coverage(chain["seeds"], k, block_len)
 
         blocks.append({
             "g1_chrom": chrom1,
@@ -70,20 +70,32 @@ def classify_blocks(chains, genome1, genome2, min_block_length=1000, k=15):
             "type": block_type,
             "strand": strand,
             "n_seeds": chain["n_seeds"],
-            "identity": round(identity, 4),
+            "seed_coverage": round(seed_coverage, 4),
             "seeds": chain["seeds"],
         })
     return blocks
 
 
-def _compute_identity(seeds, k=15):
-    """Estimate sequence identity from seed count (all seed k-mers are exact matches)."""
-    if not seeds:
-        return 0.0
-    # All k-mers in seeds are exact matches; identity is approximated as 1.0
-    # since seeds only contain identical k-mers by construction.
-    return 1.0
+def _seed_coverage(seeds, k, block_len):
+    """Fraction of the block covered by exactly matching k-mers.
 
+    A lower bound on identity, not identity: one mismatch hides the k k-mers that
+    span it. This used to return a hardcoded 1.0, so every block was reported as
+    a perfect match however divergent it was.
+    """
+    if not seeds or block_len <= 0:
+        return 0.0
+    intervals = sorted((p1, p1 + k) for p1, _ in seeds)
+    covered = 0
+    cur_start, cur_end = intervals[0]
+    for start, end in intervals[1:]:
+        if start > cur_end:
+            covered += cur_end - cur_start
+            cur_start, cur_end = start, end
+        else:
+            cur_end = max(cur_end, end)
+    covered += cur_end - cur_start
+    return min(1.0, covered / block_len)
 
 def summarize_rearrangements(blocks):
     """Return a list of dicts describing inversions and translocations."""
@@ -100,6 +112,6 @@ def summarize_rearrangements(blocks):
             "g2_start": b["g2_start"],
             "g2_end": b["g2_end"],
             "n_seeds": b["n_seeds"],
-            "identity": b["identity"],
+            "seed_coverage": b["seed_coverage"],
         })
     return rows

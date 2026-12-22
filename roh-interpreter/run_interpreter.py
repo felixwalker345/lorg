@@ -70,6 +70,20 @@ def build_parser() -> argparse.ArgumentParser:
         help="Generation time in years for Ne estimation.",
     )
     parser.add_argument(
+        "--min-length-kb",
+        metavar="INT",
+        type=int,
+        default=500,
+        help="Shortest ROH to report, in kilobases.",
+    )
+    parser.add_argument(
+        "--max-gap-kb",
+        metavar="INT",
+        type=int,
+        default=1000,
+        help="An ROH never spans a longer stretch without a genotyped site.",
+    )
+    parser.add_argument(
         "--no-plot",
         action="store_true",
         help="Skip matplotlib figure generation.",
@@ -124,6 +138,8 @@ def main(argv: list[str] | None = None) -> int:
             homo_threshold=args.homo_threshold,
             genome_length=args.genome_length,
             generation_time=args.generation_time,
+            min_length_kb=args.min_length_kb,
+            max_gap_kb=args.max_gap_kb,
             no_plot=args.no_plot,
         )
     except Exception as exc:

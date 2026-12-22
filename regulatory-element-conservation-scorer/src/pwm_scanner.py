@@ -262,7 +262,20 @@ def _max_min_score(matrix):
     return max_s, min_s
 
 
+def _reverse_complement(seq):
+    return seq.translate(str.maketrans("ACGTN", "TGCAN"))[::-1]
+
+
 def scan_pwms(seq, threshold=0.7):
+    """Best normalised score per motif, scanning both strands.
+
+    A transcription factor binds either strand, so a motif on the reverse strand
+    is present. Only the forward strand used to be scanned.
+
+    The score is the log-odds sum rescaled between the worst and best possible
+    match, which is not a p-value: in random sequence several of these motifs
+    reach the default threshold almost always. Treat "found" as weak evidence.
+    """
     if not seq:
         return {}
     seq_upper = seq.upper()
@@ -271,18 +284,16 @@ def scan_pwms(seq, threshold=0.7):
         matrix = motif_data["matrix"]
         motif_len = len(matrix)
         max_s, min_s = _max_min_score(matrix)
-        best_norm = 0.0
-        best_pos = -1
-        for pos in range(len(seq_upper) - motif_len + 1):
-            raw = _score_position(seq_upper, pos, matrix)
-            span = max_s - min_s
-            if span == 0:
-                norm = 0.0
-            else:
-                norm = (raw - min_s) / span
-            norm = max(0.0, min(1.0, norm))
-            if norm > best_norm:
-                best_norm = norm
-                best_pos = pos
-        results[motif_name] = {"score": best_norm, "pos": best_pos, "found": best_norm >= threshold}
+        span_s = max_s - min_s
+        best_norm, best_pos, best_strand = 0.0, -1, "+"
+        for strand, subject in (("+", seq_upper), ("-", _reverse_complement(seq_upper))):
+            for pos in range(len(subject) - motif_len + 1):
+                raw = _score_position(subject, pos, matrix)
+                norm = 0.0 if span_s == 0 else (raw - min_s) / span_s
+                norm = max(0.0, min(1.0, norm))
+                if norm > best_norm:
+                    best_norm, best_pos, best_strand = norm, pos, strand
+        results[motif_name] = {"score": best_norm, "pos": best_pos,
+                               "strand": best_strand, "found": best_norm >= threshold}
     return results
+

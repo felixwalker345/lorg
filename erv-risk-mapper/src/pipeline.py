@@ -9,6 +9,7 @@ def run_pipeline(
     output_dir: Path,
     no_plot: bool = False,
     plot_fmt: str = "png",
+    window_size: int = 5000,
 ) -> dict:
     from .erv_detector import detect_erv_windows
     from .age_estimator import estimate_age
@@ -18,10 +19,10 @@ def run_pipeline(
 
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    hits = detect_erv_windows(genome)
+    hits = detect_erv_windows(genome, window_size=window_size)
 
     for i, hit in enumerate(hits):
-        hit["age_mya"] = estimate_age(hit, seed_offset=i)
+        hit["age_mya"] = estimate_age(hit)
 
     hits = score_all(hits)
 

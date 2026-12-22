@@ -29,3 +29,47 @@ Performs pairwise genome alignment between proxy and target assemblies using an 
 - `numpy` — numerical aggregation
 - `pyvcf` — VCF parsing and filtering
 - `matplotlib` — edit density chromosome plot
+
+## Status
+
+Fixed in this branch, each fault now covered by `tests/test_variant_calling.py`:
+
+- **The variant count was a function of `--n-samples`, not of divergence.**
+  Windows were drawn at random with replacement and the de-duplication step only
+  ran for chromosomes longer than the sampled span, which never happened for a
+  short one. Two kilobases differing at exactly three sites were reported as 724
+  variants. Windows now tile the chromosome once, end to end, and every window is
+  aligned, so `--n-samples` no longer changes the answer and is ignored.
+- **Indels threw the two genomes out of register.** Each window sliced proxy and
+  target at the same offset, so after one deletion every later window reported
+  fabricated indels: a single 6 bp deletion produced 25 variants, of which 23 were
+  invented. Each window now starts in the target at the offset accumulated from
+  the indels already called.
+- **Window edges invented indels of their own.** A window aligned alone has no
+  context past its ends, so its first and last bases aligned badly. Each window is
+  now padded by 100 bp and only variants inside its core are kept.
+- **A deletion could be split in two.** The aligner charged a flat penalty per gap
+  base, which scores one gap of six bases the same as gaps of two and four, so the
+  edit count came out too high. It now uses affine gap penalties (Gotoh 1982).
+- **No variant could ever be synonymous.** The codon context handed to the impact
+  annotator was the empty string, so every coding SNV took the "context too short"
+  branch and came back non-synonymous. The aligner now passes the flanking bases.
+- **Coordinates were one base out against the GFF3.** Variant positions are
+  0-based and GFF3 features 1-based, compared without converting, so a variant on
+  a feature's first base fell outside it. A SNV inside a single-base CDS was
+  reported as regulatory; it is now coding.
+
+Known limits, unchanged:
+
+- Minus-strand CDS features are read in forward frame, so a synonymous call on a
+  minus-strand gene is not reliable.
+- Chromosomes are matched by name; nothing is aligned between differently named
+  scaffolds.
+- No conservation score (phastCons/phyloP), gene-essentiality table or BED region
+  input exists, though the plan above lists all three.
+- `estimated_crispr_cycles` divides the edit count by a hardcoded 10 edits per
+  cycle. That number has no source and is an assumption, not a measurement.
+- Indel records in `variants.vcf` are not valid VCF: they carry `REF=N`, `ALT=.`
+  and no anchor base, and every record is genotyped `0/1` though a fixed
+  difference between two species is not a heterozygote.
+- Runtime is quadratic in the window size, so a mammalian genome is out of reach.

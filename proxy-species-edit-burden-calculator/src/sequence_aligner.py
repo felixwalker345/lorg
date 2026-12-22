@@ -2,6 +2,8 @@ import difflib
 from collections import namedtuple
 import numpy as np
 
+EDGE_PAD = 100   # context added to each window so its edges align truthfully
+
 
 # ---------------------------------------------------------------------------
 # Public namedtuple returned by align_sequences()
@@ -156,57 +158,75 @@ def align_sequences(seq1: str, seq2: str) -> "Alignment":
 
 MATCH = 1
 MISMATCH = -1
-GAP_OPEN = -2
+GAP_OPEN = -5      # cost of starting a gap
+GAP_EXTEND = -1    # cost of each base in it
 
 
 def needleman_wunsch(seq1, seq2):
-    n = len(seq1)
-    m = len(seq2)
-    score_mat = np.zeros((n + 1, m + 1), dtype=np.int32)
-    trace_mat = np.zeros((n + 1, m + 1), dtype=np.int8)
+    """Global alignment with affine gap penalties (Gotoh 1982).
 
+    One gap of six bases costs GAP_OPEN + 6*GAP_EXTEND, which is cheaper than
+    two shorter gaps of the same total length. With a single linear penalty, as
+    before, the two score the same, so a deletion was liable to be reported as
+    two separate events and the edit count came out too high.
+    """
+    n, m = len(seq1), len(seq2)
+    NEG = -10 ** 9
+    # M: ...i,j aligned to each other; X: gap in seq2; Y: gap in seq1.
+    M = np.full((n + 1, m + 1), NEG, dtype=np.int64)
+    X = np.full((n + 1, m + 1), NEG, dtype=np.int64)
+    Y = np.full((n + 1, m + 1), NEG, dtype=np.int64)
+    tM = np.zeros((n + 1, m + 1), dtype=np.int8)
+    tX = np.zeros((n + 1, m + 1), dtype=np.int8)
+    tY = np.zeros((n + 1, m + 1), dtype=np.int8)
+
+    M[0, 0] = 0
     for i in range(1, n + 1):
-        score_mat[i, 0] = GAP_OPEN * i
-        trace_mat[i, 0] = 1
+        X[i, 0] = GAP_OPEN + GAP_EXTEND * i
+        tX[i, 0] = 1 if i > 1 else 0
     for j in range(1, m + 1):
-        score_mat[0, j] = GAP_OPEN * j
-        trace_mat[0, j] = 2
+        Y[0, j] = GAP_OPEN + GAP_EXTEND * j
+        tY[0, j] = 2 if j > 1 else 0
 
     for i in range(1, n + 1):
+        si = seq1[i - 1]
         for j in range(1, m + 1):
-            match_score = MATCH if seq1[i-1] == seq2[j-1] else MISMATCH
-            diag = score_mat[i-1, j-1] + match_score
-            up = score_mat[i-1, j] + GAP_OPEN
-            left = score_mat[i, j-1] + GAP_OPEN
-            best = max(diag, up, left)
-            score_mat[i, j] = best
-            if best == diag:
-                trace_mat[i, j] = 0
-            elif best == up:
-                trace_mat[i, j] = 1
-            else:
-                trace_mat[i, j] = 2
+            sub = MATCH if si == seq2[j - 1] else MISMATCH
+            cands = (M[i - 1, j - 1], X[i - 1, j - 1], Y[i - 1, j - 1])
+            best = max(cands)
+            M[i, j] = best + sub
+            tM[i, j] = cands.index(best)
 
-    aligned1 = []
-    aligned2 = []
+            cands = (M[i - 1, j] + GAP_OPEN + GAP_EXTEND, X[i - 1, j] + GAP_EXTEND)
+            X[i, j] = max(cands)
+            tX[i, j] = 0 if cands[0] >= cands[1] else 1
+
+            cands = (M[i, j - 1] + GAP_OPEN + GAP_EXTEND, Y[i, j - 1] + GAP_EXTEND)
+            Y[i, j] = max(cands)
+            tY[i, j] = 0 if cands[0] >= cands[1] else 2
+
+    aligned1, aligned2 = [], []
     i, j = n, m
+    ends = (M[n, m], X[n, m], Y[n, m])
+    state = ends.index(max(ends))
     while i > 0 or j > 0:
-        if i > 0 and j > 0 and trace_mat[i, j] == 0:
-            aligned1.append(seq1[i-1])
-            aligned2.append(seq2[j-1])
-            i -= 1
-            j -= 1
-        elif i > 0 and trace_mat[i, j] == 1:
-            aligned1.append(seq1[i-1])
-            aligned2.append("-")
-            i -= 1
+        if state == 0:
+            if i == 0:
+                state = 2
+                continue
+            if j == 0:
+                state = 1
+                continue
+            aligned1.append(seq1[i - 1]); aligned2.append(seq2[j - 1])
+            state = int(tM[i, j]); i -= 1; j -= 1
+        elif state == 1:
+            aligned1.append(seq1[i - 1]); aligned2.append("-")
+            state = int(tX[i, j]); i -= 1
         else:
-            aligned1.append("-")
-            aligned2.append(seq2[j-1])
-            j -= 1
+            aligned1.append("-"); aligned2.append(seq2[j - 1])
+            state = int(tY[i, j]); j -= 1
 
     return "".join(reversed(aligned1)), "".join(reversed(aligned2))
-
 
 def call_variants_from_alignment(aligned_proxy, aligned_target, chrom, window_start):
     variants = []
@@ -255,6 +275,14 @@ def call_variants_from_alignment(aligned_proxy, aligned_target, chrom, window_st
             continue
         else:
             if pb != tb:
+                # Flanking proxy bases, with the variant exactly at the centre, so
+                # the impact annotator can read the codon it sits in. Without this
+                # the context was empty and every coding SNV fell through to
+                # "nonsynonymous", so nothing could ever be called synonymous.
+                ungapped = aligned_proxy.replace("-", "")
+                idx = proxy_pos - window_start
+                left = ungapped[max(0, idx - 10):idx].rjust(10, "N")
+                right = ungapped[idx + 1:idx + 11].ljust(10, "N")
                 variants.append({
                     "chrom": chrom,
                     "pos": proxy_pos,
@@ -262,6 +290,7 @@ def call_variants_from_alignment(aligned_proxy, aligned_target, chrom, window_st
                     "alt": tb,
                     "type": "SNV",
                     "length": 1,
+                    "context": left + pb + right,
                 })
             proxy_pos += 1
             target_pos += 1
@@ -270,10 +299,19 @@ def call_variants_from_alignment(aligned_proxy, aligned_target, chrom, window_st
     return variants
 
 
-def align_genomes(proxy_seqs, target_seqs, window_size=500, n_samples=1000, rng=None):
-    if rng is None:
-        rng = np.random.default_rng(42)
+def align_genomes(proxy_seqs, target_seqs, window_size=500, n_samples=None, rng=None):
+    """Align each shared chromosome in contiguous windows and call the differences.
 
+    Windows tile the chromosome end to end, and each one starts in the target at
+    the offset the previous windows' indels have accumulated. Sampling random
+    overlapping windows and slicing both genomes at the same offset, as this did,
+    called the same difference many times over and invented an indel at every
+    position after the first real one, because the two sequences were no longer
+    in register.
+
+    ``n_samples`` is accepted for compatibility and ignored: every window is
+    aligned, so the variant list no longer depends on how many are drawn.
+    """
     all_variants = []
     chrom_lengths = {}
 
@@ -284,41 +322,35 @@ def align_genomes(proxy_seqs, target_seqs, window_size=500, n_samples=1000, rng=
         tseq = target_seqs[chrom]
         chrom_lengths[chrom] = len(pseq)
 
-        max_start = max(len(pseq) - window_size, 1)
-        n_windows = min(n_samples // len(proxy_seqs), max_start)
-        n_windows = max(n_windows, 1)
-
-        if max_start <= n_windows:
-            starts = list(range(0, max_start, max(1, max_start // n_windows)))
-        else:
-            starts = sorted(rng.integers(0, max_start, size=n_windows).tolist())
-
-        sampled_fraction = (n_windows * window_size) / max(len(pseq), 1)
-        sampled_fraction = min(sampled_fraction, 1.0)
-
-        chrom_variants = []
-        for start in starts:
-            end_p = min(start + window_size, len(pseq))
-            end_t = min(start + window_size, len(tseq))
-            pw = pseq[start:end_p]
-            tw = tseq[start:end_t]
+        offset = 0          # target position - proxy position, from indels so far
+        seen = set()
+        for start in range(0, len(pseq), window_size):
+            # Align a padded window but keep only variants inside its core. A
+            # window aligned on its own has nothing beyond its edges to match, so
+            # its first and last bases align badly and produce indels that are not
+            # there; the padding gives those bases their real context.
+            lo = max(0, start - EDGE_PAD)
+            hi = min(len(pseq), start + window_size + EDGE_PAD)
+            pw = pseq[lo:hi]
+            t_lo = max(0, lo + offset)
+            tw = tseq[t_lo:t_lo + (hi - lo)]
             if not pw or not tw:
                 continue
             ap, at = needleman_wunsch(pw, tw)
-            window_vars = call_variants_from_alignment(ap, at, chrom, start)
-            chrom_variants.extend(window_vars)
-
-        if sampled_fraction < 1.0 and sampled_fraction > 0:
-            scale = 1.0 / sampled_fraction
-            scaled = []
-            seen_pos = set()
-            for v in chrom_variants:
-                key = (v["chrom"], v["pos"], v["type"])
-                if key not in seen_pos:
-                    seen_pos.add(key)
-                    scaled.append(v)
-            all_variants.extend(scaled)
-        else:
-            all_variants.extend(chrom_variants)
+            core_end = min(start + window_size, len(pseq))
+            for v in call_variants_from_alignment(ap, at, chrom, lo):
+                if not (start <= v["pos"] < core_end):
+                    continue
+                key = (v["chrom"], v["pos"], v["type"], v.get("ref"), v.get("alt"))
+                if key in seen:
+                    continue
+                seen.add(key)
+                all_variants.append(v)
+                # Keep the running offset from accepted variants only, so the
+                # padding is not counted twice.
+                if v["type"] == "SMALL_DEL":
+                    offset -= int(v.get("length", 0) or 0)
+                elif v["type"] == "SMALL_INS":
+                    offset += int(v.get("length", 0) or 0)
 
     return all_variants, chrom_lengths

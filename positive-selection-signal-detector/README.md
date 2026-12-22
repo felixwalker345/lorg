@@ -43,3 +43,28 @@ Extracts codon-aligned sequences for each gene from the input alignment. Compute
 - `numpy` — numerical likelihood optimisation
 - `matplotlib` — dN/dS genome-wide and gene-set plots
 - `ete3` — phylogenetic tree manipulation and branch labelling
+
+## Status
+
+Implemented, with departures from the plan above:
+
+- **No PAML or HyPhy, and no maximum likelihood.** The M1a/M2a and branch-site
+  models are not implemented, and nothing is wrapped. What runs is Nei-Gojobori
+  counting with the matching counting test (Nei & Kumar 2000): under neutrality a
+  difference falls on a non-synonymous site with probability N/(N+S), and the
+  observed split is compared with that by a binomial test.
+- Pairwise comparisons share ancestry, so counts are scaled to the
+  (n_species - 1) independent comparisons of a star tree. That is conservative
+  for a deep tree, so the p-values are approximate and err towards missing
+  genes rather than inventing them.
+- **No damage-aware null.** The C→T correction described above is not built, so
+  do not run this on uncorrected ancient sequences.
+- No Newick tree, no GFF3, no foreground branch, no genome-wide window mode.
+
+The original likelihood ratio test was not a test: its statistic was computed
+from omega and the number of pairs, ignoring how many substitutions were seen.
+It called 42% to 67% of simulated neutral genes significant. With the counting
+test, simulated genes at dN/dS of 1 are called significant 1.7% to 8.3% of the
+time (nominal 5%), and genes at dN/dS of 2 are found 72% to 100% of the time
+(60 genes of 300 codons, 4 to 14 species, `tests/`).
+

@@ -129,7 +129,14 @@ def _parse_gff3(gff_path: str) -> dict:
 # ---------------------------------------------------------------------------
 
 def _overlaps(pos: int, feat: dict, margin: int = 0) -> bool:
-    return (feat["start"] - margin) <= pos <= (feat["end"] + margin)
+    """Is a 0-based variant position inside a 1-based GFF3 feature?
+
+    The variant's ``pos`` is 0-based and GFF3 start/end are 1-based inclusive,
+    so the position needs converting; without that every feature was offset by
+    one base and a variant on a feature's first base fell outside it.
+    """
+    one_based = pos + 1
+    return (feat["start"] - margin) <= one_based <= (feat["end"] + margin)
 
 
 def _find_overlapping(pos: int, features: list, margin: int = 0):
@@ -216,7 +223,7 @@ def annotate_impact(variants, gff_path=None):
             vtype = v.get("type", "SNV")
             ref_b = v.get("ref", "N") or "N"
             alt_b = v.get("alt", "N") or "N"
-            ctx = ""
+            ctx = v.get("context", "") or ""
 
         chrom_data = by_chrom.get(chrom, {})
         genes = chrom_data.get("genes", [])
@@ -239,7 +246,9 @@ def annotate_impact(variants, gff_path=None):
             if vtype in ("SNP", "SNV") and len(ref_b) == 1 and len(alt_b) == 1:
                 # Determine codon position from distance to CDS start.
                 cds_feat = _find_overlapping(pos, cds_feats)
-                codon_pos = (pos - cds_feat["start"]) % 3
+                # pos is 0-based and the CDS start is 1-based, so convert before
+                # taking the frame; without that every codon was read one base out.
+                codon_pos = ((pos + 1) - cds_feat["start"]) % 3
                 category = _snp_coding_impact(ref_b, alt_b, codon_pos, ctx)
             else:
                 # Indel in CDS — frameshift if not divisible by 3.

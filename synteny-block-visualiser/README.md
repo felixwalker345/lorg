@@ -45,3 +45,29 @@ Identifies orthologous anchors between assemblies using k-mer based seeding or b
 - `pandas` — synteny block table and rearrangement summary
 - `numpy` — chaining algorithm and coordinate arithmetic
 - `pysam` — PAF/MAF alignment file parsing
+
+## Status
+
+Fixed in this branch, each fault now covered by `tests/test_blocks.py`:
+
+- **Identity was hardcoded to 1.0.** Every block was reported as a perfect match
+  whatever its divergence. The column is now `seed_coverage`, the share of the
+  block covered by matching k-mers, and 5% of bases changed gives 0.96 rather
+  than 1.00.
+- **Blocks bridged unrelated sequence.** With no limit on the gap between seeds, a
+  10 kb insertion was absorbed into one 20 kb "collinear" block. A chain now ends
+  when the gap in either genome exceeds 5 kb, and the insertion splits the region
+  into two blocks.
+- **Inversion coordinates were wrong at both ends.** The second genome's start and
+  end were swapped and short by the k-mer length. An exact inversion of
+  chr1:5000-10000 was reported as 5014-9986; it is now within 2 bp at each end.
+
+Known limits, unchanged:
+
+- Chromosomes are matched by name, so nothing is compared between differently
+  named scaffolds.
+- Exact k-mer seeding only: no spaced seeds, no alignment, no handling of repeats
+  beyond the chain-score threshold.
+- `seed_coverage` is coverage, not sequence identity; it falls as divergence rises
+  but is not a percentage identity.
+- Everything here is tested on simulated sequence only.

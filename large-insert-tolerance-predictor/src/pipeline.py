@@ -1,3 +1,4 @@
+import logging
 import os
 import sys
 
@@ -10,6 +11,9 @@ from .report import (
     write_composite_scores, write_composite_ranked,
 )
 from .plot import plot_locus_context, plot_composite_scores, plot_score_components
+
+
+logger = logging.getLogger(__name__)
 
 
 def _load_fasta(fasta_path):
@@ -72,6 +76,12 @@ def run_pipeline(args):
         end = locus["end"]
 
         context_seq = _extract_seq(sequences, chrom, start, end)
+        if not context_seq:
+            # No sequence means no features, and zero motif counts used to score
+            # as a perfect site: absent loci ranked above real ones.
+            logger.warning("%s:%d-%d is not in the supplied genome, so it cannot be "
+                           "scored; skipping it.", chrom, start, end)
+            continue
         seq_features = analyze_sequence(context_seq)
 
         genomic_features = annotate_locus(chrom, start, end, gff_path)
@@ -85,6 +95,7 @@ def run_pipeline(args):
             "end": end,
             "insert_size_bp": insert_size_bp,
             "n_genes": sum(1 for f in genomic_features if f["feature_type"] == "gene"),
+            "unannotated": not bool(gff_path),
             "n_exons": sum(1 for f in genomic_features if f["feature_type"] == "exon"),
             "n_regulatory": sum(1 for f in genomic_features
                                 if f["feature_type"] == "regulatory"),
@@ -100,7 +111,9 @@ def run_pipeline(args):
     # -----------------------------------------------------------------------
     all_results = []
     for locus in loci:
-        results = scan_locus(sequences, genes, locus)
+        results = scan_locus(sequences, genes, locus,
+                             regulatory_features=[g for g in genes
+                                                  if g.get("feature_type") == "regulatory"])
         all_results.extend(results)
 
     scores_path = write_tolerance_scores(all_results, args.output_dir)

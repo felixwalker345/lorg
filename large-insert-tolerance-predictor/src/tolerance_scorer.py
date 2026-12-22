@@ -65,7 +65,7 @@ def _gene_density_score(genomic_features: List[Dict[str, Any]]) -> float:
     Returns a value in [0, 1].
     """
     if not genomic_features:
-        return 1.0  # no annotation = assume safe
+        return 1.0  # nothing annotated here; see the rationale in report.py
 
     gene_hits = sum(1 for f in genomic_features if f["feature_type"] == "gene")
     exon_hits = sum(1 for f in genomic_features if f["feature_type"] == "exon")
@@ -86,13 +86,13 @@ def _size_penalty(insert_size_bp: int) -> float:
     threshold = SIZE_PENALTY_THRESHOLD_BP
     if insert_size_bp <= threshold:
         return 1.0
-    # Penalty grows log-linearly from threshold to 100 kb (full penalty)
+    # Penalty grows with the log of the size ratio, so each doubling costs the
+    # same. Taking the log of the excess over the threshold instead put nearly
+    # the whole range in the first kilobase: 5001 bp scored 0.94 and 6000 bp
+    # 0.40, so a 6 kb insert was penalised almost as hard as a 100 kb one.
     max_size = 100_000
-    excess = insert_size_bp - threshold
-    max_excess = max_size - threshold
-    # log scale: log(1 + excess) / log(1 + max_excess)
-    penalty = math.log1p(excess) / math.log1p(max_excess)
-    return max(0.0, 1.0 - penalty)
+    penalty = math.log(insert_size_bp / threshold) / math.log(max_size / threshold)
+    return max(0.0, 1.0 - min(penalty, 1.0))
 
 
 def score_tolerance(
@@ -149,14 +149,16 @@ def score_tolerance(
     }
 
 
-def score_window(sequences, genes, chrom, win_start, win_end):
+def score_window(sequences, genes, chrom, win_start, win_end,
+                 regulatory_features=None):
     seq = extract_window(sequences, chrom, win_start, win_end)
 
     gd_score = gene_density_score(genes, chrom, win_start, win_end)
-    reg_score = regulatory_proximity_score(sequences, chrom, win_start, win_end)
+    reg_score = regulatory_proximity_score(sequences, chrom, win_start, win_end,
+                                           regulatory_features=regulatory_features)
     rep_score = compute_repeat_score(seq)
     cplx_score = compute_complexity_score(seq)
-    total = gd_score + reg_score + rep_score + cplx_score
+    total = gd_score + rep_score + cplx_score + (reg_score or 0)
 
     return {
         "chrom": chrom,
@@ -170,7 +172,8 @@ def score_window(sequences, genes, chrom, win_start, win_end):
     }
 
 
-def scan_locus(sequences, genes, locus, window_size=1000, step=200, flank=50000):
+def scan_locus(sequences, genes, locus, window_size=1000, step=200, flank=50000,
+               regulatory_features=None):
     chrom = locus["chrom"]
     center = (locus["start"] + locus["end"]) // 2
     scan_start = max(0, center - flank)
@@ -180,7 +183,8 @@ def scan_locus(sequences, genes, locus, window_size=1000, step=200, flank=50000)
     results = []
     pos = scan_start
     while pos + window_size <= scan_end:
-        row = score_window(sequences, genes, chrom, pos, pos + window_size)
+        row = score_window(sequences, genes, chrom, pos, pos + window_size,
+                           regulatory_features=regulatory_features)
         row["locus_name"] = locus["name"]
         results.append(row)
         pos += step

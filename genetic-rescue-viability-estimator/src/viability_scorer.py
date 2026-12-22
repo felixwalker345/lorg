@@ -83,13 +83,24 @@ GRADE_THRESHOLDS = [
 ]
 
 
-def compute_viability_score(sim_result, initial_F):
+def compute_viability_score(sim_result, initial_F, baseline_result=None):
+    """Score the rescue by how much inbreeding it avoids.
+
+    The comparison is against the same population without rescue, which is the
+    only thing a rescue can be credited for. Comparing against the starting F,
+    as this did, can never show a benefit: F rises in both cases, so the score
+    was clipped to 0 for every input.
+    """
     mean_F_final = float(sim_result["mean_F"][-1])
-    if initial_F <= 0:
+    if baseline_result is not None:
+        baseline_final = float(baseline_result["mean_F"][-1])
+        reference, achieved = baseline_final, mean_F_final
+    else:
+        reference, achieved = float(initial_F), mean_F_final
+    if reference <= 0:
         score = 0.0
     else:
-        improvement = (initial_F - mean_F_final) / initial_F
-        score = float(np.clip(improvement * 100, 0, 100))
+        score = float(np.clip((reference - achieved) / reference * 100, 0, 100))
 
     grade = "F"
     interpretation = GRADE_THRESHOLDS[-1][2]

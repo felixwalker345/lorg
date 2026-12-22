@@ -42,3 +42,33 @@ Applies a sliding-window homozygosity detection algorithm across phased or unpha
 - `scikit-allel` — VCF and PLINK genotype parsing, ROH detection utilities
 - `matplotlib` — ROH length distribution, FROH barplots, and Ne trajectory visualisation
 - `pyvcf` — VCF file I/O and filtering
+
+## Status
+
+Implemented, with departures from the plan above:
+
+- **Nothing is wrapped.** PLINK and bcftools are not called; the sliding-window
+  detector here is the only one. `scikit-allel` and `pyvcf` are not used either.
+- **No aDNA layer.** The pseudo-haploid correction, the per-segment low-coverage
+  confidence filter and the de-extinction framing are not built. Pseudo-haploid
+  calls look homozygous everywhere, so this tool will report the whole genome as
+  one run; do not use it on them.
+- No PLINK input, no reference panel comparison, no SNP-density filter.
+- `Ne` per length class comes from inverting F = 1 - (1 - 1/(2 Ne))^g at a
+  representative generation depth per class. The depths (3.5, 25 and 100
+  generations) are assumptions, and the classes are physical lengths, not cM.
+
+Two faults found by checking against published genomes, now fixed and covered by
+`tests/`: segments spanned centromeres and other stretches without genotyped
+sites, and `Ne` used a formula that does not follow from F. On 25 published human
+genomes the long runs now correlate at 0.99 with the totals in the Allen Ancient
+DNA Resource (`python validation/published_genomes.py CACHE_DIR`). Totals run
+about 25% below the published ones, which are in cM rather than Mb.
+
+People whose parents are unrelated are **not** given F_ROH_long of 0: the five
+such genomes in that check come out between 0.009 and 0.059, against 0.308 for
+the most homozygous individual. So the measure separates them by a wide margin
+but has a floor, and a small non-zero value here is not evidence of inbreeding.
+An earlier version of this file claimed the floor was 0, which the check
+disproved.
+

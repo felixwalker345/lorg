@@ -31,7 +31,7 @@ def write_summary_report(
     path = os.path.join(output_dir, "rescue_summary_report.txt")
 
     n_indiv = len(population_data)
-    froh_values = [d.get("FROH", d.get("F_initial", float("nan"))) for d in population_data]
+    froh_values = [d["F_initial"] for d in population_data]
     mean_froh = float(np.nanmean(froh_values))
     min_froh = float(np.nanmin(froh_values))
     max_froh = float(np.nanmax(froh_values))
@@ -55,9 +55,9 @@ def write_summary_report(
         "POPULATION OVERVIEW",
         "-" * 70,
         f"  Individuals sampled     : {n_indiv}",
-        f"  Mean FROH               : {mean_froh:.4f}",
-        f"  Min FROH                : {min_froh:.4f}",
-        f"  Max FROH                : {max_froh:.4f}",
+        f"  Mean F (1 - Hobs/Hexp)  : {mean_froh:.4f}",
+        f"  Min F                   : {min_froh:.4f}",
+        f"  Max F                   : {max_froh:.4f}",
         "",
     ]
 
@@ -88,7 +88,7 @@ def write_summary_report(
         f"  F reduction             : {score_result['F_reduction_pct']:.1f}%",
         f"  Interpretation          : {score_result['interpretation']}",
         "",
-        "INBREEDING CLASSIFICATION (FROH thresholds)",
+        "INBREEDING CLASSIFICATION (F thresholds)",
         "-" * 70,
         "  < 0.05   : Low inbreeding",
         "  0.05-0.125: Moderate inbreeding",

@@ -124,46 +124,36 @@ def gene_density_score(genes, chrom, window_start, window_end, flank=500000):
         return 0
 
 
-def _scan_regulatory_motifs(seq):
-    if not seq:
-        return []
-    positions = []
-    for m in re.finditer(r"ATG", seq.upper()):
-        positions.append(m.start())
-    for m in re.finditer(r"TATAAA", seq.upper()):
-        positions.append(m.start())
-    return positions
+def regulatory_proximity_score(sequences, chrom, window_start, window_end,
+                               flank=50000, regulatory_features=None):
+    """Score how far the locus is from the nearest annotated regulatory element.
 
+    Returns 30 (none within the flank), 10 (10-50 kb away) or 0 (closer).
 
-def regulatory_proximity_score(sequences, chrom, window_start, window_end, flank=50000):
-    seq = sequences.get(chrom, "")
-    if not seq:
-        return 15
-
-    left_start = max(0, window_start - flank)
-    left_seq = seq[left_start:window_start]
-    right_end = min(len(seq), window_end + flank)
-    right_seq = seq[window_end:right_end]
-
-    left_hits = _scan_regulatory_motifs(left_seq)
-    right_hits = _scan_regulatory_motifs(right_seq)
-
-    min_dist = float("inf")
-    for pos in left_hits:
-        dist = (window_start - left_start) - pos
-        if 0 < dist < min_dist:
-            min_dist = dist
-    for pos in right_hits:
-        dist = pos
-        if 0 < dist < min_dist:
-            min_dist = dist
-
-    if min_dist == float("inf") or min_dist > 50000:
+    This used to treat every ATG and TATAAA in the sequence as a regulatory
+    element. Those occur every few hundred bases by chance, so the nearest one
+    was always a few bases away and the score was 0 for every real locus and 15
+    for loci with no sequence at all, which made missing data score better than
+    data. Elements now come from the GFF3, and with no annotation the score is
+    reported as unknown rather than guessed.
+    """
+    if regulatory_features is None:
+        return None
+    nearest = float("inf")
+    for feat in regulatory_features:
+        if feat.get("chrom") and feat["chrom"] != chrom:
+            continue
+        start, end = feat["start"], feat["end"]
+        if start <= window_end and end >= window_start:
+            nearest = 0
+            break
+        nearest = min(nearest, start - window_end if start > window_end
+                      else window_start - end)
+    if nearest == float("inf") or nearest > flank:
         return 30
-    elif min_dist > 10000:
+    if nearest > 10000:
         return 10
-    else:
-        return 0
+    return 0
 
 
 def demo_genes():

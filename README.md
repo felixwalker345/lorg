@@ -20,8 +20,9 @@ modern data and a single reference individual.
 
 16 tools. Each is a self-contained directory with its own `src/`,
 `requirements.txt`, and a `--demo` mode that runs on synthetic data with no
-external input. Some do not yet do everything their README plans; the six
-population-genetics tools list what is missing under "Status":
+external input. **No tool here does everything its README plans.** Each one's
+"Status" section says what is built, what was wrong and is now fixed, and what is
+still missing — read it before trusting a number:
 
 ```bash
 cd kinship-coefficient-calculator
@@ -85,17 +86,53 @@ is stated in that tool's `README.md → Approach`.
 
 ## Tests
 
-The six population-genetics tools have tests that recover planted values from
-simulated data and run on VCF input, including mismatched files. Only
-`introgression-detector` has been checked on published genomes (see its README).
-The other ten tools have no tests here:
+Fifteen of the sixteen tools have tests — 101 in all — and every test asserts a
+scientific invariant rather than that the code ran:
 
 ```bash
 # from a tool directory
 python -m pytest tests/ -q
 ```
 
----
+| Tools | Tests | What they check |
+|-------|-------|-----------------|
+| The six population-genetics tools | 49 | planted values recovered from simulated data; VCF input, including mismatched files |
+| `roh-interpreter` | 7 | runs do not cross centromeres; Ne follows from F |
+| `positive-selection-signal-detector` | 5 | the neutral false-positive rate; power at known ω |
+| The seven tools audited and fixed in this branch | 40 | each fault below, pinned so it cannot return |
+
+`introgression-detector` is checked on published genomes
+(`python validation/aadr_introgression.py CACHE_DIR`), and the kinship, ROH,
+Ne and diversity estimators on the Allen Ancient DNA Resource and 1000 Genomes
+(`python validation/published_genomes.py CACHE_DIR`). Everything else is tested
+on simulated data only.
+
+### What has not been audited
+
+`ancient-dna-damage-classifier` is the one tool with no tests, and neither it nor
+`proxy-edit-designer` nor `deextinct_core` has been checked against anything. Do
+not assume their numbers are right. The damage classifier matters most here,
+because `introgression-detector` can take damage rates from its report.
+
+### What auditing the ten older tools found
+
+Seven of the ten tools that predate this branch were producing wrong numbers
+silently. Each tool's README now has a "Status" section listing its faults; the
+worst were:
+
+- a variant count that tracked the sampling parameter instead of the divergence
+  (724 variants reported for three real differences);
+- a "95% confidence interval" of zero width, because the simulation had no
+  randomness in it;
+- an FROH that was the inbreeding coefficient plus Gaussian noise;
+- loci absent from the reference genome ranking as the *best* insertion sites;
+- insertion ages drawn at random, changing between identical runs;
+- two sequences with no overlapping sites reported as identical.
+
+All of the above are fixed and pinned by tests. What could not be fixed without
+building a method that is not there — no sequence alignment, uncalibrated motif
+scores, k-mer ERV signatures that fire on random sequence — is now stated plainly
+in each README instead of being implied to work.
 
 ## What was removed (and why)
 

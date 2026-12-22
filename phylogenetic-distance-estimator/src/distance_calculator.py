@@ -6,6 +6,8 @@ import math
 
 import numpy as np
 
+MIN_COMPARABLE_SITES = 50   # fewer aligned bases than this cannot give a distance
+
 
 PURINES = {"A", "G"}
 PYRIMIDINES = {"C", "T"}
@@ -40,27 +42,35 @@ def compute_distance_matrix(
     return names, matrix
 
 
-def _jc69(seq1: str, seq2: str) -> float:
-    """Jukes-Cantor distance: d = -3/4 * ln(1 - 4p/3)."""
-    comparable = [(a, b) for a, b in zip(seq1, seq2) if a != "-" and b != "-" and a in "ACGT" and b in "ACGT"]
-    if not comparable:
-        return 0.0
-    n = len(comparable)
-    diffs = sum(1 for a, b in comparable if a != b)
-    p = diffs / n
-    if p >= 0.75:
-        return 5.0
-    arg = 1.0 - (4.0 * p / 3.0)
-    if arg <= 0:
-        return 5.0
-    return -0.75 * math.log(arg)
+def _comparable(seq1: str, seq2: str) -> list[tuple[str, str]]:
+    """Positions where both sequences have an unambiguous base."""
+    return [(a, b) for a, b in zip(seq1, seq2)
+            if a != "-" and b != "-" and a in "ACGT" and b in "ACGT"]
 
+
+def _jc69(seq1: str, seq2: str) -> float:
+    """Jukes-Cantor distance: d = -3/4 * ln(1 - 4p/3).
+
+    NaN when fewer than MIN_COMPARABLE_SITES positions can be compared, or when
+    the sequences are saturated (p >= 0.75). Both used to return a number: no
+    comparable sites gave 0.0, which ranked such a pair as identical, and
+    saturation gave 5.0, which then set the scale for every normalised distance.
+    """
+    comparable = _comparable(seq1, seq2)
+    if len(comparable) < MIN_COMPARABLE_SITES:
+        return float("nan")
+    n = len(comparable)
+    p = sum(1 for a, b in comparable if a != b) / n
+    arg = 1.0 - (4.0 * p / 3.0)
+    if p >= 0.75 or arg <= 0:
+        return float("nan")
+    return abs(-0.75 * math.log(arg))
 
 def _k2p(seq1: str, seq2: str) -> float:
     """Kimura 2-Parameter distance: d = -1/2*ln(1-2P-Q) - 1/4*ln(1-2Q)."""
-    comparable = [(a, b) for a, b in zip(seq1, seq2) if a != "-" and b != "-" and a in "ACGT" and b in "ACGT"]
-    if not comparable:
-        return 0.0
+    comparable = _comparable(seq1, seq2)
+    if len(comparable) < MIN_COMPARABLE_SITES:
+        return float("nan")
     n = len(comparable)
     transitions = 0
     transversions = 0
@@ -81,11 +91,14 @@ def _k2p(seq1: str, seq2: str) -> float:
     if term1 <= 0 or term2 <= 0:
         return _jc69(seq1, seq2)
 
-    return -0.5 * math.log(term1) - 0.25 * math.log(term2)
+    return abs(-0.5 * math.log(term1) - 0.25 * math.log(term2))
 
 
 def normalize_matrix(matrix: np.ndarray) -> np.ndarray:
-    """Normalize distance matrix to [0, 1] by dividing by the max off-diagonal value."""
-    mask = ~np.eye(matrix.shape[0], dtype=bool)
+    """Normalize to [0, 1] by the largest finite off-diagonal distance.
+
+    Pairs that could not be measured stay NaN.
+    """
+    mask = ~np.eye(matrix.shape[0], dtype=bool) & np.isfinite(matrix)
     max_val = matrix[mask].max() if mask.any() and matrix[mask].max() > 0 else 1.0
     return matrix / max_val

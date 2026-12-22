@@ -65,10 +65,7 @@ def estimate_ne_from_roh(
 ) -> NeEstimate:
     """Estimate Ne trajectory from ROH segments for a single individual.
 
-    Uses the formula::
-
-        Ne(g) ≈ 100 / (2 × g × FROH_class)
-
+    Uses the standard recurrence F_g = 1 - (1 - 1/(2 Ne))^g, inverted for Ne,
     where *g* is a representative generation depth for each ROH class and
     *FROH_class* is the fraction of the genome covered by that ROH class.
 
@@ -121,11 +118,18 @@ def estimate_ne_from_roh(
 
 
 def _ne_from_froh(froh_class: float, g: float) -> float:
-    """Apply Ne ≈ 100 / (2 × g × FROH_class), capped at _NE_MAX."""
+    """Ne from the inbreeding reached over g generations.
+
+    Inbreeding accumulates as F_g = 1 - (1 - 1/(2 Ne))^g, so a class of runs
+    tracing back g generations and covering a fraction F of the genome implies
+    Ne = 1 / (2 (1 - (1 - F)^(1/g))). Capped at _NE_MAX.
+    """
     if froh_class <= 0.0:
         return _NE_MAX
-    ne = 100.0 / (2.0 * g * froh_class)
-    return min(ne, _NE_MAX)
+    delta_f = 1.0 - (1.0 - min(froh_class, 0.999)) ** (1.0 / g)
+    if delta_f <= 0.0:
+        return _NE_MAX
+    return min(1.0 / (2.0 * delta_f), _NE_MAX)
 
 
 def _ne_recent_ci(
@@ -155,9 +159,7 @@ def _ne_recent_ci(
     froh_lo = max(froh_long - 1.96 * se_froh, 1e-9)
     froh_hi = froh_long + 1.96 * se_froh
 
-    ne_lo = min(_NE_MAX, 100.0 / (2.0 * g * froh_hi))
-    ne_hi = min(_NE_MAX, 100.0 / (2.0 * g * froh_lo))
-    return (ne_lo, ne_hi)
+    return (_ne_from_froh(froh_hi, g), _ne_from_froh(froh_lo, g))
 
 
 # ---------------------------------------------------------------------------
@@ -181,7 +183,7 @@ def estimate_ne(
     """Estimate Ne from per-individual FROHResult objects (pipeline helper).
 
     Produces three Ne trajectory points per individual (long/medium/short),
-    using the same Ne ≈ 100/(2·g·FROH_class) formula.
+    using the same inverted-recurrence formula.
     """
     estimates: list[_NePoint] = []
     for fr in froh_results:

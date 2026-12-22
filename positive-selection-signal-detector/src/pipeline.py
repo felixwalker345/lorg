@@ -15,7 +15,7 @@ def run_pipeline(args):
 
     if args.demo:
         gene_alignments = generate_synthetic_alignments(
-            n_genes=20, n_species=5, seq_len=300, n_positive=3, rng=rng
+            n_genes=20, n_species=8, seq_len=900, n_positive=3, rng=rng
         )
     else:
         if not args.input:
